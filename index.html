@@ -1,0 +1,4706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LeetCode Hot 100 刷题进度</title>
+  <!-- Chart.js CDN，加载失败时自动降级为文字进度条 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Supabase JS SDK (P2)：CDN 失败时自动降级为单机模式 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <style>
+    /* ===== Reset ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ===== Base：GitHub Dark 主题 ===== */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    /* ===== 顶部导航栏 ===== */
+    .navbar {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 0 24px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .navbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 600;
+      color: #58a6ff;
+    }
+    .navbar-brand .logo {
+      width: 28px;
+      height: 28px;
+      background: #58a6ff;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: #0d1117;
+    }
+
+    /* 重置按钮（单机模式可见） */
+    .btn-reset {
+      background: transparent;
+      color: #f85149;
+      border: 1px solid #f85149;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.2s, color 0.2s;
+    }
+    .btn-reset:hover { background: #f85149; color: #fff; }
+
+    /* ===== R4+R3：用户下拉菜单 ===== */
+    .user-menu-wrap { position: relative; }
+    .user-menu-arrow {
+      font-size: 11px;
+      color: #8b949e;
+      transition: transform 0.15s;
+      margin-left: 2px;
+    }
+    .user-menu-wrap.open .user-menu-arrow { transform: rotate(180deg); }
+    .user-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      min-width: 200px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      z-index: 200;
+      overflow: hidden;
+    }
+    .user-menu-wrap.open .user-dropdown { display: block; animation: modal-in 0.15s ease; }
+    .user-dd-email {
+      padding: 10px 14px 8px;
+      font-size: 12px;
+      color: #8b949e;
+      word-break: break-all;
+    }
+    .user-dd-divider { height: 1px; background: #30363d; margin: 2px 0; }
+    .user-dd-item {
+      display: block;
+      width: 100%;
+      background: none;
+      border: none;
+      color: #e6edf3;
+      font-size: 13px;
+      font-family: inherit;
+      text-align: left;
+      padding: 9px 14px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .user-dd-item:hover { background: #21262d; }
+    .user-dd-item.danger { color: #f85149; }
+    .user-dd-item.danger:hover { background: #2d0000; }
+
+    /* ===== 主布局（左右分栏） ===== */
+    .layout {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 16px;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    /* ===== 统计侧边栏 ===== */
+    .sidebar {
+      position: sticky;
+      top: 76px;
+    }
+    @media (max-width: 900px) {
+      .sidebar { position: static; }
+    }
+
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .stats-card {
+      padding: 24px 20px;
+      text-align: center;
+    }
+    .stats-label {
+      font-size: 12px;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .pct-number {
+      font-size: 52px;
+      font-weight: 700;
+      color: #58a6ff;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .pct-sub {
+      font-size: 13px;
+      color: #8b949e;
+      margin-bottom: 20px;
+    }
+
+    /* 环形图容器 */
+    .chart-wrap {
+      width: 180px;
+      height: 180px;
+      margin: 0 auto 20px;
+      position: relative;
+    }
+    #progressChart { display: block; }
+
+    /* CDN 失败降级 */
+    .fallback-bar-wrap {
+      display: none;
+      background: #21262d;
+      border-radius: 8px;
+      height: 10px;
+      margin: 0 0 20px;
+      overflow: hidden;
+    }
+    .fallback-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #238636, #3fb950);
+      border-radius: 8px;
+      transition: width 0.4s ease;
+      width: 0%;
+    }
+
+    /* 按难度细分 */
+    .diff-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+    .diff-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .diff-item .count-text {
+      font-size: 12px;
+      color: #8b949e;
+    }
+    /* 各难度迷你进度 */
+    .mini-bar-wrap {
+      flex: 1;
+      margin: 0 10px;
+      background: #21262d;
+      border-radius: 4px;
+      height: 4px;
+      overflow: hidden;
+    }
+    .mini-bar { height: 100%; border-radius: 4px; transition: width 0.4s; }
+    .mini-bar.easy   { background: #3fb950; }
+    .mini-bar.medium { background: #d29922; }
+    .mini-bar.hard   { background: #f85149; }
+
+    /* ===== 题目表格区域 ===== */
+    .table-card {}
+    .table-topbar {
+      padding: 14px 20px;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .table-topbar-title { font-size: 15px; font-weight: 600; }
+    .table-topbar-sub   { font-size: 12px; color: #8b949e; }
+
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      background: #0d1117;
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      border-bottom: 1px solid #30363d;
+    }
+    thead th:last-child { text-align: center; }
+
+    tbody tr {
+      border-bottom: 1px solid #21262d;
+      transition: background 0.12s;
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #1c2128; }
+    /* R5：已完成行整行绿底（替换原来的变暗效果） */
+    tbody tr.is-done           { background: #0f2818; }
+    tbody tr.is-done:hover     { background: #143a22; }
+    /* ✓ 标记：CSS 伪元素，无需 JS 改动 */
+    tbody tr.is-done .prob-link::before {
+      content: '✓ ';
+      color: #3fb950;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    td {
+      padding: 10px 16px;
+      vertical-align: middle;
+    }
+    td:last-child { text-align: center; }
+
+    /* 题号列（R6：缩窄至 60px，配合 colgroup） */
+    .td-id {
+      color: #8b949e;
+      font-size: 13px;
+      width: 60px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 题目链接 */
+    .prob-link {
+      color: #e6edf3;
+      text-decoration: none;
+      transition: color 0.15s;
+    }
+    .prob-link:hover { color: #58a6ff; }
+
+    /* ===== 难度 Badge ===== */
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .badge-easy   { background: #12261e; color: #3fb950; }
+    .badge-medium { background: #2d2200; color: #d29922; }
+    .badge-hard   { background: #2d0000; color: #f85149; }
+
+    /* ===== 状态切换按钮 ===== */
+    .btn-status {
+      border: 1px solid transparent;
+      padding: 4px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      min-width: 72px;
+    }
+    .btn-status.pending {
+      background: #21262d;
+      color: #8b949e;
+      border-color: #30363d;
+    }
+    .btn-status.pending:hover {
+      background: #12261e;
+      color: #3fb950;
+      border-color: #3fb950;
+    }
+    .btn-status.done {
+      background: #12261e;
+      color: #3fb950;
+      border-color: #3fb950;
+    }
+    .btn-status.done:hover {
+      background: #2d0000;
+      color: #f85149;
+      border-color: #f85149;
+    }
+
+    /* ===== 搜索框 (P0) ===== */
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon-svg {
+      position: absolute;
+      left: 9px;
+      width: 14px;
+      height: 14px;
+      color: #8b949e;
+      pointer-events: none;
+      flex-shrink: 0;
+    }
+    #searchInput {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      padding: 6px 28px 6px 30px;
+      font-size: 13px;
+      width: 280px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+      font-family: inherit;
+    }
+    #searchInput::placeholder { color: #6e7681; }
+    #searchInput:focus {
+      border-color: #58a6ff;
+      box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.12);
+    }
+    .search-clear {
+      position: absolute;
+      right: 7px;
+      background: none;
+      border: none;
+      color: #6e7681;
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      padding: 2px 3px;
+      display: none;
+      transition: color 0.15s;
+      border-radius: 3px;
+    }
+    .search-clear:hover { color: #e6edf3; }
+    /* 有搜索词时才显示清空按钮 */
+    .search-wrap.has-query .search-clear { display: block; }
+    /* 无结果提示 */
+    .no-results-row td {
+      text-align: center;
+      padding: 40px 16px;
+      color: #8b949e;
+      font-size: 13px;
+    }
+
+    /* ===== 手机适配 ===== */
+    @media (max-width: 600px) {
+      .navbar { padding: 0 12px; }
+      .navbar-brand { font-size: 15px; }
+      td, th { padding: 8px 10px; }
+      /* 隐藏题号列 */
+      thead th:first-child,
+      tbody td:first-child { display: none; }
+      /* 搜索框换行 */
+      .table-topbar { flex-wrap: wrap; gap: 10px; }
+      .search-wrap   { width: 100%; }
+      #searchInput   { width: 100%; }
+    }
+
+    /* ===== P2：配置横幅 ===== */
+    .config-banner {
+      background: #2d2200;
+      border-bottom: 1px solid #6e4a0c;
+      color: #d29922;
+      padding: 10px 24px;
+      font-size: 13px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .config-banner-icon { font-size: 15px; flex-shrink: 0; padding-top: 1px; }
+    .config-banner-text { flex: 1; min-width: 200px; }
+    .config-banner a { color: #d29922; text-decoration: underline; }
+    .config-banner-detail {
+      display: none;
+      width: 100%;
+      padding: 8px 0 0 24px;
+      line-height: 1.9;
+      color: #b18a3e;
+      font-size: 12px;
+    }
+    .config-banner-detail.open { display: block; }
+    .config-banner-detail code {
+      background: #3d2f00;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-family: monospace;
+    }
+    .config-banner-toggle {
+      background: none;
+      border: 1px solid #6e4a0c;
+      color: #d29922;
+      padding: 2px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-family: inherit;
+      white-space: nowrap;
+      margin-left: 8px;
+    }
+    .config-banner-toggle:hover { background: #3d2f00; }
+
+    /* ===== P2：导航栏操作区 ===== */
+    .navbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    /* streak + freeze + user chip 始终同行横排 */
+    .navbar-actions-static {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+    .btn-nav {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.2s;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .btn-nav:hover { background: #21262d; color: #e6edf3; border-color: #8b949e; }
+    .btn-nav.primary { border-color: #58a6ff; color: #58a6ff; }
+    .btn-nav.primary:hover { background: #58a6ff; color: #0d1117; }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 20px;
+      padding: 3px 10px 3px 5px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s;
+    }
+    .user-chip:hover { border-color: #8b949e; }
+    .user-chip-avatar {
+      width: 22px;
+      height: 22px;
+      background: #58a6ff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0d1117;
+      flex-shrink: 0;
+    }
+    .user-chip-name {
+      font-size: 13px;
+      color: #e6edf3;
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* ===== P2：模态框通用 ===== */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 500;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      position: relative;
+      animation: modal-in 0.18s ease;
+    }
+    .modal-sm  { max-width: 380px; }
+    .modal-md  { max-width: 600px; }
+    .modal-lg  { max-width: 820px; }
+    @keyframes modal-in {
+      from { opacity: 0; transform: scale(0.95) translateY(-6px); }
+      to   { opacity: 1; transform: scale(1)    translateY(0);    }
+    }
+    .modal-header {
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      background: #161b22;
+      z-index: 1;
+    }
+    .modal-title { font-size: 15px; font-weight: 600; color: #e6edf3; }
+    .modal-close {
+      background: none;
+      border: none;
+      color: #8b949e;
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+      padding: 3px 7px;
+      border-radius: 4px;
+      transition: color 0.15s, background 0.15s;
+    }
+    .modal-close:hover { background: #21262d; color: #e6edf3; }
+    .modal-body { padding: 20px; }
+
+    /* ===== P2：Auth 模态框 ===== */
+    .auth-tabs {
+      display: flex;
+      border-bottom: 1px solid #30363d;
+      margin-bottom: 18px;
+    }
+    .auth-tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #8b949e;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 7px 18px;
+      transition: all 0.15s;
+      font-family: inherit;
+      margin-bottom: -1px;
+    }
+    .auth-tab-btn:hover { color: #e6edf3; }
+    .auth-tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+    .auth-pane { display: none; }
+    .auth-pane.active { display: block; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      color: #8b949e;
+      margin-bottom: 5px;
+      font-weight: 500;
+    }
+    .form-group input {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .form-group input:focus {
+      border-color: #58a6ff;
+      box-shadow: 0 0 0 3px rgba(88,166,255,0.12);
+    }
+    .auth-msg {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .auth-msg.error   { background: #2d0000; color: #f85149; display: block; }
+    .auth-msg.success { background: #12261e; color: #3fb950; display: block; }
+    .btn-submit {
+      width: 100%;
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 0;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+      margin-top: 4px;
+    }
+    .btn-submit:hover    { background: #2ea043; }
+    .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ===== P2：排行榜 ===== */
+    .lb-table { width: 100%; border-collapse: collapse; }
+    .lb-table th {
+      background: #0d1117;
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      border-bottom: 1px solid #30363d;
+    }
+    .lb-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid #21262d;
+      font-size: 13px;
+    }
+    .lb-table tr:last-child td { border-bottom: none; }
+    .lb-table tr.me td { background: #1f6feb1a; }
+    .lb-rank     { color: #8b949e; font-variant-numeric: tabular-nums; width: 36px; }
+    .lb-cnt      { color: #3fb950; font-weight: 600; }
+    .lb-attempts { color: #58a6ff; font-weight: 600; }
+    .lb-pct      { color: #8b949e; }
+    .lb-time     { color: #6e7681; font-size: 12px; }
+    /* 可排序表头 */
+    .lb-th-sort {
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s;
+      white-space: nowrap;
+    }
+    .lb-th-sort:hover { color: #e6edf3; }
+    .lb-th-sort.active { color: #58a6ff; }
+    .loading-hint {
+      color: #8b949e;
+      font-size: 13px;
+      text-align: center;
+      padding: 24px 20px;
+    }
+
+    /* ===== P2：数据统计 ===== */
+    .stats-section-title {
+      font-size: 12px;
+      color: #8b949e;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 12px;
+    }
+    .stats-top-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 560px) { .stats-top-grid { grid-template-columns: 1fr; } }
+    .stats-block {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .week-compare {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      text-align: center;
+      padding: 8px 0;
+    }
+    .week-num {
+      font-size: 38px;
+      font-weight: 700;
+      color: #58a6ff;
+      line-height: 1;
+    }
+    .week-label { font-size: 11px; color: #8b949e; margin-top: 4px; }
+    .week-arrow { font-size: 16px; color: #8b949e; align-self: center; }
+    .growth-badge { font-size: 12px; font-weight: 600; margin-top: 4px; }
+    .growth-badge.up   { color: #3fb950; }
+    .growth-badge.down { color: #f85149; }
+    .growth-badge.flat { color: #8b949e; }
+    .chart-container { position: relative; height: 180px; }
+    .stats-block-full {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    /* ===== P2：Toast 通知 ===== */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 11px 16px;
+      font-size: 13px;
+      color: #e6edf3;
+      max-width: 320px;
+      z-index: 9999;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+    .toast.show  { opacity: 1; transform: translateY(0); }
+    .toast.error   { border-left: 3px solid #f85149; }
+    .toast.success { border-left: 3px solid #3fb950; }
+
+    /* ===== P2：全网完成率列 ===== */
+    .td-rate {
+      font-size: 12px;
+      color: #8b949e;
+      white-space: nowrap;
+      text-align: center !important;
+    }
+    /* 状态列（P2 后不再是 last-child，需显式居中） */
+    .td-status { text-align: center; }
+
+    /* ===== R2：刷题次数按钮组（「已刷 N 次」+ [+1]） ===== */
+    .btn-done-wrap {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid #3fb950;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #12261e;
+    }
+    /* 「已刷 N 次」—— 点击触发重置确认 */
+    .btn-count {
+      background: none;
+      border: none;
+      border-right: 1px solid #3fb950;
+      color: #3fb950;
+      padding: 4px 11px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      line-height: 1.5;
+      transition: color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    .btn-count:hover {
+      background: #2d0000;
+      color: #f85149;
+    }
+    /* [+1] —— 点击增加一次 */
+    .btn-plus {
+      background: none;
+      border: none;
+      color: #3fb950;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      line-height: 1.5;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .btn-plus:hover {
+      background: #3fb950;
+      color: #0d1117;
+    }
+
+    /* ===== R4：复习计划模态框 ===== */
+    .rv-section { margin-bottom: 20px; }
+    .rv-section-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 4px 8px;
+      border-bottom: 1px solid #30363d;
+    }
+    .rv-section-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #e6edf3;
+      flex: 1;
+    }
+    .rv-count {
+      font-size: 12px;
+      color: #8b949e;
+      background: #21262d;
+      border-radius: 20px;
+      padding: 2px 10px;
+    }
+    .rv-table { width: 100%; border-collapse: collapse; }
+    .rv-table tr {
+      border-bottom: 1px solid #21262d;
+      transition: background 0.12s;
+    }
+    .rv-table tr:last-child { border-bottom: none; }
+    .rv-table tr:hover      { background: #1c2128; }
+    .rv-table td {
+      padding: 8px 10px;
+      font-size: 13px;
+      vertical-align: middle;
+    }
+    .rv-id {
+      color: #8b949e;
+      width: 44px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .rv-tag  { color: #8b949e; font-size: 12px; width: 72px; }
+    .rv-last { color: #8b949e; font-size: 12px; white-space: nowrap; }
+    /* 「完成复习」按钮 */
+    .btn-rv-done {
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 12px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    .btn-rv-done:hover { background: #2ea043; }
+    /* R8：跳过按钮 */
+    .btn-rv-skip {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .btn-rv-skip:hover { background: #21262d; color: #e6edf3; border-color: #8b949e; }
+    /* R8：已掌握按钮 */
+    .btn-rv-master {
+      background: transparent;
+      color: #58a6ff;
+      border: 1px solid #1f4a7a;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .btn-rv-master:hover { background: #1f4a7a; color: #e6edf3; }
+    .btn-rv-master-locked { opacity: 0.35; cursor: not-allowed !important; filter: grayscale(1); pointer-events: auto; }
+    .btn-rv-master-locked:hover { background: transparent !important; color: #58a6ff !important; }
+    /* R8：掌握图标（主表格题目名后） */
+    .mastered-icon {
+      font-size: 12px;
+      margin-left: 4px;
+      opacity: 0.85;
+      cursor: default;
+    }
+    /* R8：掌握列表 modal */
+    .mastered-list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #21262d;
+      gap: 12px;
+    }
+    .mastered-list-item:last-child { border-bottom: none; }
+    .mastered-list-info { flex: 1; min-width: 0; }
+    .mastered-list-title {
+      font-size: 13px;
+      color: #e6edf3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mastered-list-meta { font-size: 12px; color: #6e7681; margin-top: 2px; }
+    .btn-unmaster {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+      flex-shrink: 0;
+    }
+    .btn-unmaster:hover { background: #21262d; color: #e6edf3; }
+    /* 空状态 + 全部完成提示 */
+    .rv-empty {
+      text-align: center;
+      padding: 28px 0 20px;
+      color: #8b949e;
+      font-size: 14px;
+    }
+    /* 复习曲线图 */
+    .rv-chart-wrap {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #30363d;
+    }
+    .rv-chart-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 12px;
+    }
+    .rv-chart-container { position: relative; height: 200px; }
+
+    /* ===== R1：纵向专题分组 ===== */
+    /* 手机端隐藏第一列的规则不能误杀专题标题行的 <td colspan="5"> */
+    .topic-header-row td { display: table-cell !important; }
+    .topic-header-cell {
+      background: #0d1117;
+      border-bottom: 1px solid #30363d;
+      padding: 0 !important;
+    }
+    .topic-header-row:hover { background: #0d1117 !important; } /* 禁用悬停高亮 */
+    .topic-header-inner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px;
+    }
+    .topic-toggle-btn {
+      background: none;
+      border: none;
+      color: #8b949e;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: inherit;
+      line-height: 1;
+      transition: background 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .topic-toggle-btn:hover { background: #21262d; color: #e6edf3; }
+    .topic-ordinal {
+      font-size: 13px;
+      font-weight: 600;
+      color: #58a6ff;
+      flex-shrink: 0;
+    }
+    .topic-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e6edf3;
+      flex-shrink: 0;
+    }
+    .topic-bar-outer {
+      flex: 1;
+      background: #21262d;
+      border-radius: 4px;
+      height: 4px;
+      overflow: hidden;
+      min-width: 40px;
+      max-width: 160px;
+    }
+    .topic-bar-inner {
+      height: 100%;
+      background: #3fb950;
+      border-radius: 4px;
+      transition: width 0.4s ease;
+    }
+    .topic-stat {
+      font-size: 12px;
+      color: #8b949e;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ===== R7：随机抽题 ===== */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dice-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .btn-dice {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      border-right: none;
+      padding: 6px 11px;
+      border-radius: 6px 0 0 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .btn-dice:hover { background: #21262d; color: #e6edf3; border-color: #8b949e; }
+    .btn-dice-arrow {
+      background: transparent;
+      color: #8b949e;
+      border: 1px solid #30363d;
+      padding: 6px 7px;
+      border-radius: 0 6px 6px 0;
+      cursor: pointer;
+      font-size: 11px;
+      font-family: inherit;
+      transition: all 0.2s;
+      line-height: 1;
+    }
+    .btn-dice-arrow:hover { background: #21262d; color: #e6edf3; border-color: #8b949e; }
+    .dice-wrap.filter-open .btn-dice-arrow { background: #21262d; color: #e6edf3; border-color: #8b949e; }
+    .dice-filter-panel {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 14px 16px;
+      min-width: 230px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      z-index: 150;
+      animation: modal-in 0.15s ease;
+    }
+    .dice-wrap.filter-open .dice-filter-panel { display: block; }
+    .dice-filter-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #6e7681;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .dice-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .dice-filter-check {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: #8b949e;
+      cursor: pointer;
+    }
+    .dice-filter-check input[type="checkbox"] { accent-color: #58a6ff; cursor: pointer; }
+    .dice-filter-select {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    .dice-filter-select:focus { border-color: #58a6ff; }
+    .btn-dice-go {
+      width: 100%;
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 0;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s;
+    }
+    .btn-dice-go:hover { background: #2ea043; }
+    /* 结果卡片 */
+    .dice-result-card { text-align: center; padding: 14px 0 8px; }
+    .dice-result-id   { font-size: 12px; color: #6e7681; margin-bottom: 6px; }
+    .dice-result-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #e6edf3;
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+    .dice-result-meta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .dice-result-tag {
+      background: #21262d;
+      color: #8b949e;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .dice-result-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 22px;
+      flex-wrap: wrap;
+    }
+    .btn-da {
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.15s;
+      border: 1px solid #30363d;
+    }
+    .btn-da-lc     { background: #238636; color: #fff; border-color: #238636; }
+    .btn-da-lc:hover { background: #2ea043; border-color: #2ea043; }
+    .btn-da-again  { background: transparent; color: #e6edf3; }
+    .btn-da-again:hover  { background: #21262d; }
+    .btn-da-close  { background: transparent; color: #8b949e; }
+    .btn-da-close:hover  { background: #21262d; color: #e6edf3; }
+
+    /* ===== V4 R1：Streak 打卡徽章 ===== */
+    .streak-badge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #e6edf3;
+      cursor: default;
+      transition: border-color 0.15s;
+      white-space: nowrap;
+    }
+    .streak-badge:hover { border-color: #8b949e; }
+    .streak-badge.streak-orange { color: #f0883e; border-color: #5a3000; }
+    .streak-badge.streak-red    { color: #f85149; border-color: #5a1000; }
+    .streak-badge.streak-gold   { color: #d29922; border-color: #5a4500; }
+    .streak-num  { font-size: 15px; font-weight: 700; }
+    .streak-unit { font-size: 11px; color: #8b949e; margin-left: 1px; }
+
+    /* ===== V4 R2 Radar chart + Weak areas ===== */
+    .stats-row-2col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 4px;
+    }
+    @media (max-width: 640px) { .stats-row-2col { grid-template-columns: 1fr; } }
+    .weak-areas-intro { font-size: 13px; color: #8b949e; margin-bottom: 10px; }
+    .weak-areas-tip   { font-size: 12px; color: #8b949e; margin-top: 12px; font-style: italic; }
+    .weak-card {
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+      transition: border-color 0.15s;
+    }
+    .weak-card:hover { border-color: #388bfd; }
+    .weak-card-top   { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .weak-card-tag   { font-weight: 600; color: #e6edf3; font-size: 14px; }
+    .weak-card-stat  { font-size: 12px; color: #8b949e; }
+    .weak-card-bar   { height: 4px; background: #21262d; border-radius: 2px; margin-bottom: 10px; overflow: hidden; }
+    .weak-card-fill  { height: 100%; background: #388bfd; border-radius: 2px; transition: width 0.4s; }
+    .weak-card-btn {
+      background: none;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #58a6ff;
+      font-size: 12px;
+      padding: 4px 10px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .weak-card-btn:hover { background: #1f3a5f; border-color: #388bfd; }
+
+    /* ===== V4 R3 Freeze badge ===== */
+    .freeze-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #79c0ff;
+      cursor: default;
+      user-select: none;
+      transition: border-color 0.2s;
+    }
+    .freeze-badge:hover { border-color: #58a6ff; }
+    .freeze-badge .freeze-num { color: #79c0ff; font-weight: 700; }
+
+    /* ===== V4 R1：GitHub 热力图 ===== */
+    .heatmap-wrap { padding-top: 4px; }
+    .heatmap-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .heatmap-inner {
+      display: inline-flex;
+      gap: 3px;
+      min-width: max-content;
+    }
+    .heatmap-week { display: flex; flex-direction: column; gap: 3px; }
+    .heatmap-day {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      cursor: default;
+      flex-shrink: 0;
+      transition: outline 0.1s;
+    }
+    .heatmap-day:hover { outline: 1px solid rgba(255,255,255,0.25); }
+    .heatmap-legend {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: #6e7681;
+    }
+    .heatmap-legend-sq {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .heatmap-months {
+      display: flex;
+      gap: 0;
+      margin-bottom: 4px;
+      font-size: 10px;
+      color: #6e7681;
+      min-width: max-content;
+    }
+    .heatmap-month-label { min-width: 52px; }  /* ~4 weeks × 15px */
+
+    /* ===== R2：使用说明模态框 ===== */
+    .guide-body {
+      display: flex;
+      padding: 0;
+      min-height: 440px;
+    }
+    .guide-sidebar {
+      width: 176px;
+      flex-shrink: 0;
+      border-right: 1px solid #30363d;
+      padding: 10px 0;
+      background: #0d1117;
+      border-radius: 0 0 0 12px;
+    }
+    .guide-nav-item {
+      display: block;
+      width: 100%;
+      background: none;
+      border: none;
+      border-right: 2px solid transparent;
+      text-align: left;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-family: inherit;
+      color: #8b949e;
+      cursor: pointer;
+      transition: color 0.12s, background 0.12s;
+      white-space: nowrap;
+      box-sizing: border-box;
+    }
+    .guide-nav-item:hover  { color: #e6edf3; background: #161b22; }
+    .guide-nav-item.active { color: #58a6ff; background: #161b22; border-right-color: #58a6ff; }
+    .guide-content {
+      flex: 1;
+      padding: 24px 28px;
+      overflow-y: auto;
+      max-height: 72vh;
+    }
+    .guide-section { display: none; }
+    .guide-section.active { display: block; }
+    .guide-section h3 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #e6edf3;
+      margin: 0 0 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #30363d;
+    }
+    .guide-section p {
+      font-size: 13px;
+      color: #8b949e;
+      line-height: 1.75;
+      margin: 0 0 14px;
+    }
+    .guide-step {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 14px;
+      align-items: flex-start;
+    }
+    .guide-step-num {
+      width: 24px;
+      height: 24px;
+      background: #58a6ff;
+      color: #0d1117;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .guide-step-text {
+      font-size: 13px;
+      color: #8b949e;
+      line-height: 1.65;
+    }
+    .guide-step-text strong { color: #e6edf3; }
+    .guide-tip {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-left: 3px solid #58a6ff;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 4px 0 14px;
+      font-size: 12px;
+      color: #8b949e;
+      line-height: 1.6;
+    }
+    .guide-tip strong { color: #58a6ff; }
+    .guide-tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .guide-tag {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 12px;
+      color: #8b949e;
+    }
+    .guide-interval-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #8b949e;
+    }
+    .guide-interval-num {
+      background: #21262d;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-weight: 600;
+      color: #e6edf3;
+      min-width: 28px;
+      text-align: center;
+    }
+    .guide-faq-item {
+      margin-bottom: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #21262d;
+    }
+    .guide-faq-item:last-child { border-bottom: none; margin-bottom: 0; }
+    .guide-faq-q {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e6edf3;
+      margin-bottom: 6px;
+    }
+    .guide-faq-a {
+      font-size: 13px;
+      color: #8b949e;
+      line-height: 1.65;
+    }
+
+    /* ===== V4 R8: 完成动画 ===== */
+    @keyframes jump-count {
+      0%   { transform: scale(1); }
+      35%  { transform: scale(1.35); color: #39d353; }
+      100% { transform: scale(1); }
+    }
+    @keyframes particle-fly {
+      0%   { transform: translate(0,0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+    }
+    @keyframes badge-flash {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    .count-jump { animation: jump-count 0.4s cubic-bezier(0.36,0.07,0.19,0.97); }
+    .particle {
+      position: fixed;
+      pointer-events: none;
+      font-size: 15px;
+      line-height: 1;
+      animation: particle-fly 0.5s ease-out forwards;
+      z-index: 9999;
+      transform-origin: center;
+    }
+    .streak-flash { animation: badge-flash 0.4s ease 2; }
+
+    /* ===== V4 R5: 快捷键帮助 ===== */
+    .shortcut-table { width: 100%; border-collapse: collapse; }
+    .shortcut-table tr + tr td { border-top: 1px solid #21262d; }
+    .shortcut-table td { padding: 10px 8px; font-size: 13px; color: #c9d1d9; vertical-align: middle; }
+    .shortcut-key { width: 80px; }
+    kbd {
+      display: inline-block;
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #e6edf3;
+      box-shadow: 0 2px 0 #0d1117;
+    }
+
+    /* ===== V4 R6: 导出/导入按钮 ===== */
+    /* (uses existing .user-dd-item styles) */
+
+    /* ===== V4 R4: 移动端响应式 ===== */
+    .hamburger-btn {
+      display: none;
+      background: none;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #c9d1d9;
+      cursor: pointer;
+      padding: 5px 9px;
+      font-size: 16px;
+      line-height: 1;
+    }
+    .hamburger-btn:hover { background: #21262d; }
+    @media (max-width: 768px) {
+      .hamburger-btn { display: inline-flex; align-items: center; }
+      .navbar-actions { position: relative; }
+      .navbar-actions-inner {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 0;
+        background: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 10px;
+        padding: 8px 4px;
+        min-width: 180px;
+        z-index: 300;
+        flex-direction: column;
+        gap: 4px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        animation: modal-in 0.15s ease;
+      }
+      .navbar-actions.mob-open .navbar-actions-inner { display: flex; }
+      .navbar-actions-inner .btn-nav { width: 100%; text-align: left; border-radius: 6px; }
+      .navbar-actions-inner .streak-badge,
+      .navbar-actions-inner .freeze-badge { display: none !important; }
+      /* On mobile: tighten the gap a bit */
+      .navbar-actions-static { gap: 6px; }
+
+      /* Table: hide less-important columns */
+      .prob-header-row th.col-rate,
+      .prob-row td.col-rate { display: none; }
+      .table-wrap { font-size: 12px; }
+      .prob-row td:first-child { font-size: 11px; }
+      .btn-count, .btn-pending { font-size: 11px; padding: 3px 7px; }
+
+      /* Modals: full width */
+      .modal, .modal-lg { max-width: 100vw !important; margin: 8px; border-radius: 10px; }
+      .modal-body { max-height: 75vh; }
+
+      /* Sidebar: horizontal scroll on mobile */
+      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #30363d;
+                 overflow-x: auto; white-space: nowrap; padding: 6px 8px;
+                 display: flex; flex-direction: row; align-items: center; gap: 6px; }
+      .layout { flex-direction: column; }
+      .tab-btn { display: inline-block; margin: 0; white-space: nowrap; }
+      .topic-progress { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- P2：未配置 Supabase 时显示的配置引导横幅 -->
+<div class="config-banner" id="configBanner" style="display:none">
+  <span class="config-banner-icon">⚠️</span>
+  <span class="config-banner-text">
+    未配置 Supabase，当前为<strong>单机模式</strong>。所有数据仅存本地。
+    <button class="config-banner-toggle" id="configBannerToggle">展开配置方法 ▾</button>
+  </span>
+  <div class="config-banner-detail" id="configBannerDetail">
+    1. 注册 <a href="https://supabase.com" target="_blank" rel="noopener">Supabase</a> 账号并创建项目（免费）<br>
+    2. 在项目 SQL Editor 中一次性执行 <code>supabase_setup.sql</code> 文件<br>
+    3. 前往 Project Settings → API，复制 Project URL 和 anon public key<br>
+    4. 打开 <code>index.html</code>，修改顶部 <code>SUPABASE_URL</code> 和 <code>SUPABASE_ANON_KEY</code> 两个变量<br>
+    5. 保存并刷新页面，横幅消失即配置成功 ✓ &nbsp;（详细步骤见 <code>SETUP.md</code>）
+  </div>
+</div>
+
+<!-- ===== 导航栏 ===== -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="logo">LC</div>
+    Hot 100 刷题进度跟踪
+  </div>
+  <div class="navbar-actions" id="navbarActions">
+    <!-- V4 R4: 汉堡菜单（移动端可见） -->
+    <button class="hamburger-btn" id="hamburgerBtn" title="菜单">☰</button>
+    <!-- 可折叠导航按钮 -->
+    <div class="navbar-actions-inner" id="navActionsInner">
+      <button class="btn-nav" id="btnGuide">📖 使用说明</button>
+      <button class="btn-nav" id="btnReview"      style="display:none">🧠 复习计划</button>
+      <button class="btn-nav" id="btnStats"       style="display:none">📊 数据统计</button>
+      <button class="btn-nav" id="btnLeaderboard" style="display:none">🏆 排行榜</button>
+      <!-- V4 R1：Streak 打卡徽章（登录后显示） -->
+    </div>
+    <!-- 始终显示区域 -->
+    <div class="navbar-actions-static">
+      <!-- V4 R1：Streak 打卡徽章（登录后显示） -->
+      <div class="streak-badge" id="streakBadge" style="display:none" title="连续打卡天数">
+        <span id="streakFire">🔥</span>
+        <span class="streak-num" id="streakCount">0</span>
+        <span class="streak-unit">天</span>
+      </div>
+      <!-- V4 R3: 冻结卡徽章 -->
+      <div class="freeze-badge" id="freezeBadge" style="display:none" title="冻结卡 — 保护你的 streak">
+        🧊 <span class="freeze-num" id="freezeCount">0</span>
+      </div>
+      <!-- P2：登录 / 用户信息区 -->
+      <div id="loginArea" style="display:none">
+        <button class="btn-nav primary" id="btnLogin">登录 / 注册</button>
+      </div>
+      <div class="user-menu-wrap" id="userMenuWrap" style="display:none">
+        <div class="user-chip" id="userChip">
+          <div class="user-chip-avatar" id="userAvatar">?</div>
+          <span class="user-chip-name" id="userName">用户</span>
+          <span class="user-menu-arrow">▾</span>
+        </div>
+        <div class="user-dropdown" id="userDropdown">
+          <div class="user-dd-email" id="ddEmail">—</div>
+          <div class="user-dd-divider"></div>
+          <button class="user-dd-item" id="ddChangePwd">🔑 修改密码</button>
+          <button class="user-dd-item" id="ddChangeEmail">✉️ 修改邮箱</button>
+          <button class="user-dd-item" id="ddMasteredList">💡 掌握列表</button>
+          <button class="user-dd-item" id="ddExport">📦 导出我的数据</button>
+          <button class="user-dd-item" id="ddImport">📂 导入数据</button>
+          <button class="user-dd-item" id="ddLogout">🚪 退出登录</button>
+          <div class="user-dd-divider"></div>
+          <button class="user-dd-item danger" id="ddReset">⚠️ 重置所有数据</button>
+        </div>
+      </div>
+      <!-- 重置按钮（单机模式可见） -->
+      <button class="btn-reset" id="resetBtn">重置所有数据</button>
+    </div><!-- end navbar-actions-static -->
+  </div>
+</nav>
+
+<!-- ===== 主体 ===== -->
+<div class="layout">
+
+  <!-- 左侧：统计卡片 -->
+  <aside class="sidebar">
+    <div class="card stats-card">
+      <div class="stats-label">整体完成进度</div>
+      <div class="pct-number" id="pctNumber">0%</div>
+      <div class="pct-sub" id="pctSub">0 / 100 已完成</div>
+
+      <div class="chart-wrap">
+        <canvas id="progressChart" width="180" height="180"></canvas>
+      </div>
+      <!-- CDN 失败时显示此降级进度条 -->
+      <div class="fallback-bar-wrap" id="fallbackWrap">
+        <div class="fallback-bar" id="fallbackBar"></div>
+      </div>
+
+      <!-- 按难度分项统计 -->
+      <div class="diff-list">
+        <div class="diff-item">
+          <span class="badge badge-easy">简单</span>
+          <div class="mini-bar-wrap"><div class="mini-bar easy" id="barEasy" style="width:0%"></div></div>
+          <span class="count-text" id="cntEasy">0/0</span>
+        </div>
+        <div class="diff-item">
+          <span class="badge badge-medium">中等</span>
+          <div class="mini-bar-wrap"><div class="mini-bar medium" id="barMedium" style="width:0%"></div></div>
+          <span class="count-text" id="cntMedium">0/0</span>
+        </div>
+        <div class="diff-item">
+          <span class="badge badge-hard">困难</span>
+          <div class="mini-bar-wrap"><div class="mini-bar hard" id="barHard" style="width:0%"></div></div>
+          <span class="count-text" id="cntHard">0/0</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右侧：题目表格 -->
+  <main>
+    <div class="card table-card">
+      <div class="table-topbar">
+        <span class="table-topbar-title">Hot 100 题目列表</span>
+        <!-- R7：搜索 + 随机抽题 并排 -->
+        <div class="topbar-right">
+          <!-- 搜索框 (P0) -->
+          <div class="search-wrap" id="searchWrap">
+            <svg class="search-icon-svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1 6.5 6.5 0 0 0-.902.916zm-5.242 1.156a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z"/>
+            </svg>
+            <input type="text" id="searchInput"
+                   placeholder="搜索题号或题目名称..."
+                   autocomplete="off" spellcheck="false">
+            <button class="search-clear" id="searchClear" title="清空搜索" aria-label="清空搜索">✕</button>
+          </div>
+          <!-- 随机抽题按钮 + 筛选面板 (R7) -->
+          <div class="dice-wrap" id="diceWrap">
+            <button class="btn-dice" id="btnDice">🎲 随机抽题</button>
+            <button class="btn-dice-arrow" id="btnDiceArrow" title="展开筛选条件">▾</button>
+            <div class="dice-filter-panel" id="diceFilterPanel">
+              <div class="dice-filter-label">难度</div>
+              <div class="dice-filter-row">
+                <label class="dice-filter-check"><input type="checkbox" id="diceEasy">简单</label>
+                <label class="dice-filter-check"><input type="checkbox" id="diceMedium">中等</label>
+                <label class="dice-filter-check"><input type="checkbox" id="diceHard">困难</label>
+              </div>
+              <div class="dice-filter-label">其他</div>
+              <div class="dice-filter-row" style="margin-bottom:12px">
+                <label class="dice-filter-check"><input type="checkbox" id="diceIncludeDone">包括已刷过的题</label>
+              </div>
+              <div class="dice-filter-label">限定专题</div>
+              <select class="dice-filter-select" id="diceTagSelect">
+                <option value="">不限（全部专题）</option>
+                <option>哈希</option>
+                <option>双指针</option>
+                <option>滑动窗口</option>
+                <option>子串</option>
+                <option>普通数组</option>
+                <option>矩阵</option>
+                <option>链表</option>
+                <option>二叉树</option>
+                <option>图论</option>
+                <option>回溯</option>
+                <option>二分查找</option>
+                <option>栈</option>
+                <option>堆</option>
+                <option>贪心算法</option>
+                <option>动态规划</option>
+                <option>多维动态规划</option>
+                <option>技巧</option>
+              </select>
+              <button class="btn-dice-go" id="btnDiceGo">🎲 开始抽题</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <table>
+        <!-- R6：固定各列宽，题目名称列自适应填充剩余空间 -->
+        <colgroup>
+          <col style="width:60px">    <!-- 题号 -->
+          <col>                        <!-- 题目名称（自适应） -->
+          <col style="width:80px">    <!-- 难度 -->
+          <col style="width:140px">   <!-- 状态（为「已刷 N 次 [+1]」预留） -->
+          <col style="width:120px">   <!-- 全网完成率 -->
+        </colgroup>
+        <thead>
+          <tr>
+            <th>题号</th>
+            <th>题目名称</th>
+            <th>难度</th>
+            <th>状态</th>
+            <th id="thRate" style="display:none;text-align:center">全网完成率</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </main>
+
+</div><!-- /.layout -->
+
+<!-- ===== P2：Auth 模态框 ===== -->
+<div class="modal-overlay" id="modalAuth">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <span class="modal-title">账号登录</span>
+      <button class="modal-close" data-modal="modalAuth">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="auth-tabs">
+        <button class="auth-tab-btn active" data-tab="login">登录</button>
+        <button class="auth-tab-btn" data-tab="register">注册</button>
+      </div>
+      <!-- 登录面板 -->
+      <div class="auth-pane active" id="paneLogin">
+        <div class="auth-msg" id="loginMsg"></div>
+        <div class="form-group">
+          <label>邮箱</label>
+          <input type="email" id="loginEmail" placeholder="your@email.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="loginPwd" placeholder="••••••" autocomplete="current-password">
+        </div>
+        <button class="btn-submit" id="btnDoLogin">登录</button>
+      </div>
+      <!-- 注册面板 -->
+      <div class="auth-pane" id="paneRegister">
+        <div class="auth-msg" id="registerMsg"></div>
+        <div class="form-group">
+          <label>邮箱</label>
+          <input type="email" id="regEmail" placeholder="your@email.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>密码（至少 6 位）</label>
+          <input type="password" id="regPwd" placeholder="••••••" autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label>确认密码</label>
+          <input type="password" id="regPwd2" placeholder="••••••" autocomplete="new-password">
+        </div>
+        <button class="btn-submit" id="btnDoRegister">注册账号</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== P2：排行榜模态框 ===== -->
+<div class="modal-overlay" id="modalLeaderboard">
+  <div class="modal modal-md">
+    <div class="modal-header">
+      <span class="modal-title">🏆 好友进度排行榜</span>
+      <button class="modal-close" data-modal="modalLeaderboard">✕</button>
+    </div>
+    <div class="modal-body" style="padding:0">
+      <div id="leaderboardBody">
+        <div class="loading-hint">加载中…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== P2：数据统计模态框 ===== -->
+<div class="modal-overlay" id="modalStats">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <span class="modal-title">📊 刷题数据统计</span>
+      <button class="modal-close" data-modal="modalStats">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="stats-top-grid">
+        <!-- 本周 vs 上周 -->
+        <div class="stats-block">
+          <div class="stats-section-title">本周 vs 上周</div>
+          <div id="weekCompareBody"><div class="loading-hint">加载中…</div></div>
+        </div>
+        <!-- 我 vs Top 3 对比柱状图 -->
+        <div class="stats-block">
+          <div class="stats-section-title">我 vs Top 3 完成数</div>
+          <div class="chart-container"><canvas id="compareChart"></canvas></div>
+        </div>
+      </div>
+      <!-- 近 8 周完成时间分布 -->
+      <div class="stats-block-full">
+        <div class="stats-section-title">每周完成数（近 8 周）</div>
+        <div class="chart-container"><canvas id="historyChart"></canvas></div>
+      </div>
+      <!-- V4 R2：雷达图 + 弱项识别 -->
+      <div class="stats-row-2col">
+        <div class="stats-block">
+          <div class="stats-section-title">📊 专题完成率雷达图</div>
+          <div class="chart-container" style="max-width:360px;margin:0 auto;height:300px">
+            <canvas id="radarChart"></canvas>
+          </div>
+        </div>
+        <div class="stats-block">
+          <div class="stats-section-title">🎯 弱项识别</div>
+          <div class="weak-areas-intro">你最薄弱的 3 个专题：</div>
+          <div id="weakAreasBody"><div class="loading-hint" style="font-size:12px">加载中…</div></div>
+          <div class="weak-areas-tip">建议优先刷这些专题。</div>
+        </div>
+      </div>
+
+      <!-- V4 R1：GitHub 热力图 -->
+      <div class="stats-block-full">
+        <div class="stats-section-title">活跃热力图（近 365 天）</div>
+        <div class="heatmap-wrap">
+          <div class="heatmap-scroll">
+            <div class="heatmap-months" id="heatmapMonths"></div>
+            <div class="heatmap-inner" id="heatmapGrid">
+              <div class="loading-hint" style="font-size:12px">加载中…</div>
+            </div>
+          </div>
+          <div class="heatmap-legend">
+            <span>少</span>
+            <div class="heatmap-legend-sq" style="background:#1c2128"></div>
+            <div class="heatmap-legend-sq" style="background:#0e4429"></div>
+            <div class="heatmap-legend-sq" style="background:#006d32"></div>
+            <div class="heatmap-legend-sq" style="background:#26a641"></div>
+            <div class="heatmap-legend-sq" style="background:#39d353"></div>
+            <span>多</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R4：复习计划模态框 ===== -->
+<div class="modal-overlay" id="modalReview">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <span class="modal-title">🧠 今日复习计划</span>
+      <button class="modal-close" data-modal="modalReview">✕</button>
+    </div>
+    <div class="modal-body" id="reviewBody">
+      <div class="loading-hint">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R8：掌握列表模态框 ===== -->
+<div class="modal-overlay" id="modalMastered">
+  <div class="modal modal-sm" style="max-width:420px">
+    <div class="modal-header">
+      <span class="modal-title">💡 我的掌握列表</span>
+      <button class="modal-close" data-modal="modalMastered">✕</button>
+    </div>
+    <div class="modal-body" id="masteredBody">
+      <div class="loading-hint">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R7：随机抽题结果模态框 ===== -->
+<div class="modal-overlay" id="modalDice">
+  <div class="modal modal-sm" style="max-width:340px">
+    <div class="modal-header">
+      <span class="modal-title">🎲 今天就刷这道吧！</span>
+      <button class="modal-close" data-modal="modalDice">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="dice-result-card">
+        <div class="dice-result-id" id="diceResultId">题号 —</div>
+        <div class="dice-result-title" id="diceResultTitle">—</div>
+        <div class="dice-result-meta" id="diceResultMeta"></div>
+      </div>
+      <div class="dice-result-actions">
+        <button class="btn-da btn-da-lc" id="btnDiceLc">跳转到力扣</button>
+        <button class="btn-da btn-da-again" id="btnDiceAgain">换一道</button>
+        <button class="btn-da btn-da-close" data-modal="modalDice">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R2：使用说明模态框 ===== -->
+<div class="modal-overlay" id="modalGuide">
+  <div class="modal modal-lg" style="max-width:880px">
+    <div class="modal-header">
+      <span class="modal-title">📖 使用说明</span>
+      <button class="modal-close" data-modal="modalGuide">✕</button>
+    </div>
+    <div class="guide-body">
+
+      <!-- 侧边栏导航 -->
+      <nav class="guide-sidebar">
+        <button class="guide-nav-item active" data-section="gs-start">🚀 快速入门</button>
+        <button class="guide-nav-item" data-section="gs-track">✅ 刷题功能</button>
+        <button class="guide-nav-item" data-section="gs-tags">🗂️ 专题分类</button>
+        <button class="guide-nav-item" data-section="gs-review">🧠 复习计划</button>
+        <button class="guide-nav-item" data-section="gs-stats">📊 数据统计</button>
+        <button class="guide-nav-item" data-section="gs-rank">🏆 排行榜</button>
+        <button class="guide-nav-item" data-section="gs-account">👤 账号与数据</button>
+        <button class="guide-nav-item" data-section="gs-faq">❓ 常见问题</button>
+      </nav>
+
+      <!-- 内容区 -->
+      <div class="guide-content">
+
+        <!-- ① 快速入门 -->
+        <div class="guide-section active" id="gs-start">
+          <h3>🚀 快速入门</h3>
+          <p>这是一个 <strong style="color:#e6edf3">LeetCode Hot 100</strong> 刷题进度跟踪工具，帮你系统地刷完全部 100 道经典题目，并通过艾宾浩斯复习曲线防止遗忘。</p>
+          <div class="guide-tip">
+            <strong>📡 两种模式</strong>
+            不登录也能用，数据存在浏览器本地；注册登录后可以同步云端、参与排行榜、查看 🔥 streak 打卡记录。
+          </div>
+          <p style="font-weight:600;color:#e6edf3;margin-bottom:10px">三步快速上手：</p>
+          <div class="guide-step">
+            <div class="guide-step-num">1</div>
+            <div class="guide-step-text"><strong>注册/登录账号</strong> — 点右上角「登录 / 注册」，填邮箱密码即可</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">2</div>
+            <div class="guide-step-text"><strong>开始刷题</strong> — 左侧选专题，或直接搜索，点「待刷」完成第一题</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">3</div>
+            <div class="guide-step-text"><strong>保持节奏</strong> — 每天至少刷一题，顶部 🔥 streak 徽章记录你的连续天数</div>
+          </div>
+          <div class="guide-tip">
+            <strong>⌨️ 键盘快捷键：</strong>
+            <code>/</code> 聚焦搜索 &nbsp;·&nbsp; <code>R</code> 复习计划 &nbsp;·&nbsp; <code>S</code> 数据统计 &nbsp;·&nbsp; <code>?</code> 查看全部快捷键
+          </div>
+        </div>
+
+        <!-- ② 刷题功能 -->
+        <div class="guide-section" id="gs-track">
+          <h3>✏️ 刷题功能</h3>
+          <p>题目表格是核心。每行代表一道题，每题有三种状态：</p>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#30363d;color:#8b949e">—</div>
+            <div class="guide-step-text"><strong>「待刷」</strong> — 还没做过这道题。点击后立即标记为已完成（刷 1 次）。</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#3fb950;color:#0d1117">1</div>
+            <div class="guide-step-text"><strong>「已刷 N 次 [+1]」</strong> — 已完成，点 <strong>[+1]</strong> 再刷一遍计数 +1，同时触发 🎉 小动画并记录当日打卡；点次数数字可重置该题。</div>
+          </div>
+          <p style="margin-top:8px">已完成的题目行显示淡绿色背景 + ✓ 标记。每次点 [+1] 也会更新 🔥 streak 连续打卡天数。</p>
+          <div class="guide-tip">
+            <strong>🎲 随机抽题：</strong>搜索框旁有「🎲 随机抽题」按钮，可按难度 / 专题过滤，帮你决定今天刷哪道。
+          </div>
+          <div class="guide-tip">
+            <strong>🔍 搜索：</strong>纯数字 → 按题号前缀匹配；文字 → 按中文题名模糊搜索。两种都支持。
+          </div>
+        </div>
+
+        <!-- ③ 专题分类 -->
+        <div class="guide-section" id="gs-tags">
+          <h3>🗂️ 专题分类</h3>
+          <p>全部 100 道题按力扣官方 <strong style="color:#e6edf3">17 个专题</strong> 分组，并严格按官方推荐学习顺序排列：</p>
+          <div class="guide-tag-list">
+            <span class="guide-tag">哈希</span>
+            <span class="guide-tag">双指针</span>
+            <span class="guide-tag">滑动窗口</span>
+            <span class="guide-tag">子串</span>
+            <span class="guide-tag">普通数组</span>
+            <span class="guide-tag">矩阵</span>
+            <span class="guide-tag">链表</span>
+            <span class="guide-tag">二叉树</span>
+            <span class="guide-tag">图论</span>
+            <span class="guide-tag">回溯</span>
+            <span class="guide-tag">二分查找</span>
+            <span class="guide-tag">栈</span>
+            <span class="guide-tag">堆</span>
+            <span class="guide-tag">贪心算法</span>
+            <span class="guide-tag">动态规划</span>
+            <span class="guide-tag">多维动态规划</span>
+            <span class="guide-tag">技巧</span>
+          </div>
+          <p>每个专题标题行右侧显示「<strong style="color:#e6edf3">已完成 / 总数</strong>」进度条，让你一眼掌握各专题学习进度。</p>
+          <div class="guide-tip">
+            <strong>注意：</strong>一道题可能同属多个专题（例如「接雨水」同时属于双指针和栈），所以它会在两个分组里都出现，标记完成后两处同步更新。
+          </div>
+          <p>点专题标题行右侧的 <strong style="color:#e6edf3">▸ / ▾ 箭头</strong>可折叠 / 展开对应专题，方便集中攻克某一类题型。</p>
+        </div>
+
+        <!-- ④ 复习计划 -->
+        <div class="guide-section" id="gs-review">
+          <h3>🧠 复习计划（艾宾浩斯遗忘曲线）</h3>
+          <p>系统根据艾宾浩斯遗忘曲线自动计算每道题的下次复习日期：</p>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 1 次</span>
+            <span>→ 1 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 2 次</span>
+            <span>→ 2 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 3 次</span>
+            <span>→ 4 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 4 次</span>
+            <span>→ 7 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 5 次</span>
+            <span>→ 15 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 6 次</span>
+            <span>→ 30 天后复习</span>
+          </div>
+          <div class="guide-interval-row">
+            <span class="guide-interval-num">第 7 次+</span>
+            <span>→ 60 天后复习</span>
+          </div>
+          <p style="margin-top:14px">每道复习题旁有 <strong>三个操作按钮</strong>：</p>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#238636;color:#fff">✅</div>
+            <div class="guide-step-text"><strong>完成复习</strong> — 计为 +1 次，更新下次复习日期</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#30363d;color:#8b949e">⏭</div>
+            <div class="guide-step-text"><strong>跳过</strong> — 本次跳过，下次复习日顺延 1 天</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#1f4a7a;color:#79c0ff">💡</div>
+            <div class="guide-step-text"><strong>已掌握</strong> — 标记后不再出现在复习计划中<br>
+              <span style="color:#8b949e;font-size:12px">⚠️ 至少刷 <strong>5 次</strong>后才能标记；可在用户菜单「掌握列表」撤销</span>
+            </div>
+          </div>
+          <p style="margin-top:12px">复习计划分两组：</p>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#d29922;color:#0d1117">今</div>
+            <div class="guide-step-text"><strong>今日待复习</strong> — 今天到了复习节点的题，建议优先处理</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#f85149;color:#fff">逾</div>
+            <div class="guide-step-text"><strong>逾期未复习</strong> — 超过复习日还没刷的题，越早补越好</div>
+          </div>
+        </div>
+
+        <!-- ⑤ 数据统计 -->
+        <div class="guide-section" id="gs-stats">
+          <h3>📊 数据统计</h3>
+          <p>点顶部「📊 数据统计」打开统计面板，共 6 个模块（需登录）：</p>
+          <div class="guide-step">
+            <div class="guide-step-num">①</div>
+            <div class="guide-step-text"><strong>本周 vs 上周</strong> — 对比本周与上周完成题数，了解自己的刷题趋势</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">②</div>
+            <div class="guide-step-text"><strong>我 vs Top 3 用户</strong> — 柱状图对比你与排行榜前三的差距</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">③</div>
+            <div class="guide-step-text"><strong>30 天复习曲线</strong> — 未来 30 天每天需复习的题数预览，提前了解复习压力</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">④</div>
+            <div class="guide-step-text"><strong>📡 专题完成率雷达图</strong> — 17 个专题的完成率一览，直观看出薄弱环节</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">⑤</div>
+            <div class="guide-step-text"><strong>🎯 弱项识别</strong> — 自动找出完成率最低的 3 个专题，点「跳到该专题」直接导航</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">⑥</div>
+            <div class="guide-step-text"><strong>🔥 打卡热力图</strong> — GitHub 风格 365 天活跃记录，颜色深浅代表当天刷题数量；鼠标悬停显示具体日期与题数</div>
+          </div>
+        </div>
+
+        <!-- ⑥ 排行榜 -->
+        <div class="guide-section" id="gs-rank">
+          <h3>🏆 排行榜</h3>
+          <p>点顶部「🏆 排行榜」查看所有注册用户的刷题情况（需登录）：</p>
+          <div class="guide-step">
+            <div class="guide-step-num">①</div>
+            <div class="guide-step-text"><strong>按完成题数</strong>（默认） — 进度最快的人排在最前</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">②</div>
+            <div class="guide-step-text"><strong>按总刷题次数</strong> — 最努力（重复刷最多）的人排在最前</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">③</div>
+            <div class="guide-step-text"><strong>🔥 按连续打卡天数</strong> — 坚持最久、streak 最长的人排在最前</div>
+          </div>
+          <p>你自己的行会<strong style="color:#58a6ff">高亮显示</strong>，方便找到自己的位置。点表头可切换排序方式。</p>
+        </div>
+
+        <!-- ⑦ 账号与数据 -->
+        <div class="guide-section" id="gs-account">
+          <h3>👤 账号与数据</h3>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#238636;color:#fff">云</div>
+            <div class="guide-step-text"><strong>云端同步</strong> — 已登录时数据实时保存到 Supabase 云端，多设备共享，断网也能用</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">🔑</div>
+            <div class="guide-step-text"><strong>修改密码 / 邮箱</strong> — 点右上角用户名 → 下拉菜单中修改账号信息</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">📦</div>
+            <div class="guide-step-text"><strong>导出我的数据</strong> — 用户菜单 → 「📦 导出我的数据」，下载包含所有进度、streak、掌握状态的 JSON 文件</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">📂</div>
+            <div class="guide-step-text"><strong>导入数据</strong> — 用户菜单 → 「📂 导入数据」，选择之前导出的 JSON，自动合并（保留刷题次数较多的记录）</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num">🚪</div>
+            <div class="guide-step-text"><strong>退出登录</strong> — 本地数据保留，下次登录后自动与云端合并</div>
+          </div>
+          <div class="guide-step">
+            <div class="guide-step-num" style="background:#f85149;color:#fff">!</div>
+            <div class="guide-step-text"><strong>重置所有数据</strong> — 清空本设备所有刷题进度，需手动输入「确认重置」才能执行，不可撤销，慎用！</div>
+          </div>
+        </div>
+
+        <!-- ⑧ 常见问题 -->
+        <div class="guide-section" id="gs-faq">
+          <h3>❓ 常见问题</h3>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：我能在多台设备使用吗？</div>
+            <div class="guide-faq-a">可以。同一账号登录后数据自动同步，多设备进度一致；也可用「📦 导出 / 📂 导入」手动备份迁移。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：不小心点了重置怎么办？</div>
+            <div class="guide-faq-a">已登录用户的云端数据仍然完整，刷新页面重新登录即可重新拉取云端进度，不会丢失。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：网络断了还能用吗？</div>
+            <div class="guide-faq-a">可以，数据保留在本地，恢复网络后自动同步到云端。建议定期「导出备份」以防万一。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：🔥 streak 断了怎么恢复？</div>
+            <div class="guide-faq-a">每位用户有最多 5 张冻结卡 🧊，漏刷 1 天时系统会自动扣卡保住 streak。连续刷满 7 天可获得 +1 张冻结卡（每 7 天一次）。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：「已掌握」按钮为什么是灰的？</div>
+            <div class="guide-faq-a">需要至少刷 <strong>5 次</strong>后才能标记「已掌握」，防止过早移出复习计划。误标了可在用户菜单「💡 掌握列表」撤销。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：有哪些键盘快捷键？</div>
+            <div class="guide-faq-a">按 <kbd style="background:#21262d;border:1px solid #30363d;border-radius:4px;padding:1px 6px;font-family:monospace">?</kbd> 键可弹出快捷键列表；常用：<code>/</code> 搜索、<code>R</code> 复习、<code>S</code> 统计、<code>Esc</code> 关闭弹窗。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：一道题在多个专题里都能点「完成」吗？</div>
+            <div class="guide-faq-a">在任意一处点击，其他专题里的同一道题状态会同步更新，因为所有专题共用同一份数据。</div>
+          </div>
+          <div class="guide-faq-item">
+            <div class="guide-faq-q">Q：排行榜上能不显示我吗？</div>
+            <div class="guide-faq-a">当前版本所有注册用户都会显示在排行榜中（后续可能加隐私设置）。</div>
+          </div>
+        </div>
+
+      </div><!-- /.guide-content -->
+    </div><!-- /.guide-body -->
+  </div>
+</div>
+
+<!-- ===== R4：重置确认模态框 ===== -->
+<div class="modal-overlay" id="modalResetConfirm">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <span class="modal-title">⚠️ 重置所有数据</span>
+      <button class="modal-close" data-modal="modalResetConfirm">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="color:#8b949e;font-size:13px;margin:0 0 16px">此操作将清空所有刷题进度，且<strong style="color:#f85149">无法撤销</strong>。</p>
+      <div class="form-group">
+        <label>请输入「确认重置」以确认</label>
+        <input type="text" id="resetConfirmInput" placeholder="确认重置" autocomplete="off">
+      </div>
+      <div class="auth-msg" id="resetConfirmMsg"></div>
+      <button class="btn-submit" id="btnDoReset" style="background:#c93232" disabled>确认重置</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R3：修改密码模态框 ===== -->
+<div class="modal-overlay" id="modalChangePwd">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <span class="modal-title">🔑 修改密码</span>
+      <button class="modal-close" data-modal="modalChangePwd">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>当前密码</label>
+        <input type="password" id="cpCurrentPwd" placeholder="输入当前密码" autocomplete="current-password">
+      </div>
+      <div class="form-group">
+        <label>新密码</label>
+        <input type="password" id="cpNewPwd" placeholder="至少 6 位" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label>确认新密码</label>
+        <input type="password" id="cpNewPwd2" placeholder="再次输入新密码" autocomplete="new-password">
+      </div>
+      <div class="auth-msg" id="changePwdMsg"></div>
+      <button class="btn-submit" id="btnDoChangePwd">保存新密码</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== R3：修改邮箱模态框 ===== -->
+<div class="modal-overlay" id="modalChangeEmail">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <span class="modal-title">✉️ 修改邮箱</span>
+      <button class="modal-close" data-modal="modalChangeEmail">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>当前密码（验证身份）</label>
+        <input type="password" id="ceCurrentPwd" placeholder="输入当前密码" autocomplete="current-password">
+      </div>
+      <div class="form-group">
+        <label>新邮箱</label>
+        <input type="email" id="ceNewEmail" placeholder="输入新邮箱地址" autocomplete="email">
+      </div>
+      <div class="auth-msg" id="changeEmailMsg"></div>
+      <button class="btn-submit" id="btnDoChangeEmail">发送确认邮件</button>
+    </div>
+  </div>
+</div>
+
+<!-- P2：Toast 通知 -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// P2：Supabase 配置（只需修改这两行即可启用多人模式）
+// ============================================================
+// 配置值来源：Supabase 项目 → Project Settings → API
+//   - SUPABASE_URL      : Project URL
+//   - SUPABASE_ANON_KEY : anon public key（公开安全，RLS 策略保护数据）
+// ============================================================
+const SUPABASE_URL      = 'https://cbnwfeenanplznhyvnhq.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNibndmZWVuYW5wbHpuaHl2bmhxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk4NjUwMjUsImV4cCI6MjA5NTQ0MTAyNX0.ZNWrH0y2S5FBiqt7Vug2O4D8Fw0gsSFaCgSX_BTeRrU';
+/** 检测是否已填写真实配置（否则为单机模式） */
+const IS_SUPABASE_CONFIGURED = SUPABASE_URL      !== 'YOUR_PROJECT_URL_HERE'
+                             && SUPABASE_ANON_KEY !== 'YOUR_ANON_KEY_HERE';
+
+// ============================================================
+// 数据：LeetCode Hot 100 完整列表（100 题）
+// ============================================================
+const PROBLEMS = [
+  // ── 哈希 ──────────────────────────────────────────────────────────────
+  { id: 1,    title: "两数之和",                              slug: "two-sum",                                                    difficulty: "Easy",   tags: ["哈希"]        },
+  { id: 49,   title: "字母异位词分组",                        slug: "group-anagrams",                                             difficulty: "Medium", tags: ["哈希"]        },
+  { id: 128,  title: "最长连续序列",                          slug: "longest-consecutive-sequence",                               difficulty: "Medium", tags: ["哈希"]        },
+  // ── 双指针 ────────────────────────────────────────────────────────────
+  { id: 283,  title: "移动零",                                slug: "move-zeroes",                                                difficulty: "Easy",   tags: ["双指针"]      },
+  { id: 11,   title: "盛最多水的容器",                        slug: "container-with-most-water",                                  difficulty: "Medium", tags: ["双指针"]      },
+  { id: 15,   title: "三数之和",                              slug: "3sum",                                                       difficulty: "Medium", tags: ["双指针"]      },
+  { id: 42,   title: "接雨水",                                slug: "trapping-rain-water",                                        difficulty: "Hard",   tags: ["双指针"]      },
+  // ── 滑动窗口 ──────────────────────────────────────────────────────────
+  { id: 3,    title: "无重复字符的最长子串",                  slug: "longest-substring-without-repeating-characters",             difficulty: "Medium", tags: ["滑动窗口"]    },
+  { id: 438,  title: "找到字符串中所有字母异位词",             slug: "find-all-anagrams-in-a-string",                              difficulty: "Medium", tags: ["滑动窗口"]    },
+  // ── 子串 ──────────────────────────────────────────────────────────────
+  { id: 560,  title: "和为 K 的子数组",                       slug: "subarray-sum-equals-k",                                      difficulty: "Medium", tags: ["子串"]        },
+  { id: 239,  title: "滑动窗口最大值",                        slug: "sliding-window-maximum",                                     difficulty: "Hard",   tags: ["子串"]        },
+  { id: 76,   title: "最小覆盖子串",                          slug: "minimum-window-substring",                                   difficulty: "Hard",   tags: ["子串"]        },
+  // ── 普通数组 ──────────────────────────────────────────────────────────
+  { id: 53,   title: "最大子数组和",                          slug: "maximum-subarray",                                           difficulty: "Medium", tags: ["普通数组"]    },
+  { id: 56,   title: "合并区间",                              slug: "merge-intervals",                                            difficulty: "Medium", tags: ["普通数组"]    },
+  { id: 189,  title: "轮转数组",                              slug: "rotate-array",                                               difficulty: "Medium", tags: ["普通数组"]    },
+  { id: 238,  title: "除自身以外数组的乘积",                  slug: "product-of-array-except-self",                               difficulty: "Medium", tags: ["普通数组"]    },
+  { id: 41,   title: "缺失的第一个正数",                      slug: "first-missing-positive",                                     difficulty: "Hard",   tags: ["普通数组"]    },
+  // ── 矩阵 ──────────────────────────────────────────────────────────────
+  { id: 73,   title: "矩阵置零",                              slug: "set-matrix-zeroes",                                          difficulty: "Medium", tags: ["矩阵"]        },
+  { id: 54,   title: "螺旋矩阵",                              slug: "spiral-matrix",                                              difficulty: "Medium", tags: ["矩阵"]        },
+  { id: 48,   title: "旋转图像",                              slug: "rotate-image",                                               difficulty: "Medium", tags: ["矩阵"]        },
+  { id: 240,  title: "搜索二维矩阵 II",                       slug: "search-a-2d-matrix-ii",                                      difficulty: "Medium", tags: ["矩阵"]        },
+  // ── 链表 ──────────────────────────────────────────────────────────────
+  { id: 160,  title: "相交链表",                              slug: "intersection-of-two-linked-lists",                           difficulty: "Easy",   tags: ["链表"]        },
+  { id: 206,  title: "反转链表",                              slug: "reverse-linked-list",                                        difficulty: "Easy",   tags: ["链表"]        },
+  { id: 234,  title: "回文链表",                              slug: "palindrome-linked-list",                                     difficulty: "Easy",   tags: ["链表"]        },
+  { id: 141,  title: "环形链表",                              slug: "linked-list-cycle",                                          difficulty: "Easy",   tags: ["链表"]        },
+  { id: 142,  title: "环形链表 II",                           slug: "linked-list-cycle-ii",                                       difficulty: "Medium", tags: ["链表"]        },
+  { id: 21,   title: "合并两个有序链表",                      slug: "merge-two-sorted-lists",                                     difficulty: "Easy",   tags: ["链表"]        },
+  { id: 2,    title: "两数相加",                              slug: "add-two-numbers",                                            difficulty: "Medium", tags: ["链表"]        },
+  { id: 19,   title: "删除链表的倒数第 N 个结点",             slug: "remove-nth-node-from-end-of-list",                           difficulty: "Medium", tags: ["链表"]        },
+  { id: 24,   title: "两两交换链表中的节点",                  slug: "swap-nodes-in-pairs",                                        difficulty: "Medium", tags: ["链表"]        },
+  { id: 138,  title: "随机链表的复制",                        slug: "copy-list-with-random-pointer",                              difficulty: "Medium", tags: ["链表"]        },
+  { id: 148,  title: "排序链表",                              slug: "sort-list",                                                  difficulty: "Medium", tags: ["链表"]        },
+  { id: 23,   title: "合并 K 个升序链表",                     slug: "merge-k-sorted-lists",                                       difficulty: "Hard",   tags: ["链表"]        },
+  { id: 25,   title: "K 个一组翻转链表",                      slug: "reverse-nodes-in-k-group",                                   difficulty: "Hard",   tags: ["链表"]        },
+  { id: 146,  title: "LRU 缓存",                              slug: "lru-cache",                                                  difficulty: "Medium", tags: ["链表"]        },
+  // ── 二叉树 ────────────────────────────────────────────────────────────
+  { id: 94,   title: "二叉树的中序遍历",                      slug: "binary-tree-inorder-traversal",                              difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 104,  title: "二叉树的最大深度",                      slug: "maximum-depth-of-binary-tree",                               difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 226,  title: "翻转二叉树",                            slug: "invert-binary-tree",                                         difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 101,  title: "对称二叉树",                            slug: "symmetric-tree",                                             difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 543,  title: "二叉树的直径",                          slug: "diameter-of-binary-tree",                                    difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 102,  title: "二叉树的层序遍历",                      slug: "binary-tree-level-order-traversal",                          difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 108,  title: "将有序数组转换为二叉搜索树",             slug: "convert-sorted-array-to-binary-search-tree",                 difficulty: "Easy",   tags: ["二叉树"]      },
+  { id: 98,   title: "验证二叉搜索树",                        slug: "validate-binary-search-tree",                                difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 230,  title: "二叉搜索树中第 K 小的元素",             slug: "kth-smallest-element-in-a-bst",                              difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 199,  title: "二叉树的右视图",                        slug: "binary-tree-right-side-view",                                difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 114,  title: "二叉树展开为链表",                      slug: "flatten-binary-tree-to-linked-list",                         difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 105,  title: "从前序与中序遍历序列构造二叉树",         slug: "construct-binary-tree-from-preorder-and-inorder-traversal",  difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 437,  title: "路径总和 III",                          slug: "path-sum-iii",                                               difficulty: "Medium", tags: ["二叉树"]      },
+  { id: 124,  title: "二叉树中的最大路径和",                  slug: "binary-tree-maximum-path-sum",                               difficulty: "Hard",   tags: ["二叉树"]      },
+  { id: 236,  title: "二叉树的最近公共祖先",                  slug: "lowest-common-ancestor-of-a-binary-tree",                    difficulty: "Medium", tags: ["二叉树"]      },
+  // ── 图论 ──────────────────────────────────────────────────────────────
+  { id: 200,  title: "岛屿数量",                              slug: "number-of-islands",                                          difficulty: "Medium", tags: ["图论"]        },
+  { id: 994,  title: "腐烂的橘子",                            slug: "rotting-oranges",                                            difficulty: "Medium", tags: ["图论"]        },
+  { id: 207,  title: "课程表",                                slug: "course-schedule",                                            difficulty: "Medium", tags: ["图论"]        },
+  { id: 208,  title: "实现 Trie (前缀树)",                    slug: "implement-trie-prefix-tree",                                 difficulty: "Medium", tags: ["图论"]        },
+  // ── 回溯 ──────────────────────────────────────────────────────────────
+  { id: 46,   title: "全排列",                                slug: "permutations",                                               difficulty: "Medium", tags: ["回溯"]        },
+  { id: 78,   title: "子集",                                  slug: "subsets",                                                    difficulty: "Medium", tags: ["回溯"]        },
+  { id: 17,   title: "电话号码的字母组合",                    slug: "letter-combinations-of-a-phone-number",                      difficulty: "Medium", tags: ["回溯"]        },
+  { id: 39,   title: "组合总和",                              slug: "combination-sum",                                            difficulty: "Medium", tags: ["回溯"]        },
+  { id: 22,   title: "括号生成",                              slug: "generate-parentheses",                                       difficulty: "Medium", tags: ["回溯"]        },
+  { id: 79,   title: "单词搜索",                              slug: "word-search",                                                difficulty: "Medium", tags: ["回溯"]        },
+  { id: 131,  title: "分割回文串",                            slug: "palindrome-partitioning",                                    difficulty: "Medium", tags: ["回溯"]        },
+  { id: 51,   title: "N 皇后",                                slug: "n-queens",                                                   difficulty: "Hard",   tags: ["回溯"]        },
+  // ── 二分查找 ──────────────────────────────────────────────────────────
+  { id: 35,   title: "搜索插入位置",                          slug: "search-insert-position",                                     difficulty: "Easy",   tags: ["二分查找"]    },
+  { id: 74,   title: "搜索二维矩阵",                          slug: "search-a-2d-matrix",                                         difficulty: "Medium", tags: ["二分查找"]    },
+  { id: 34,   title: "在排序数组中查找元素的第一个和最后一个位置", slug: "find-first-and-last-position-of-element-in-sorted-array", difficulty: "Medium", tags: ["二分查找"]    },
+  { id: 33,   title: "搜索旋转排序数组",                      slug: "search-in-rotated-sorted-array",                             difficulty: "Medium", tags: ["二分查找"]    },
+  { id: 153,  title: "寻找旋转排序数组中的最小值",             slug: "find-minimum-in-rotated-sorted-array",                       difficulty: "Medium", tags: ["二分查找"]    },
+  { id: 4,    title: "寻找两个正序数组的中位数",               slug: "median-of-two-sorted-arrays",                                difficulty: "Hard",   tags: ["二分查找"]    },
+  // ── 栈 ────────────────────────────────────────────────────────────────
+  { id: 20,   title: "有效的括号",                            slug: "valid-parentheses",                                          difficulty: "Easy",   tags: ["栈"]          },
+  { id: 155,  title: "最小栈",                                slug: "min-stack",                                                  difficulty: "Medium", tags: ["栈"]          },
+  { id: 394,  title: "字符串解码",                            slug: "decode-string",                                              difficulty: "Medium", tags: ["栈"]          },
+  { id: 739,  title: "每日温度",                              slug: "daily-temperatures",                                         difficulty: "Medium", tags: ["栈"]          },
+  { id: 84,   title: "柱状图中最大的矩形",                    slug: "largest-rectangle-in-histogram",                             difficulty: "Hard",   tags: ["栈"]          },
+  // ── 堆 ────────────────────────────────────────────────────────────────
+  { id: 215,  title: "数组中的第 K 个最大元素",               slug: "kth-largest-element-in-an-array",                            difficulty: "Medium", tags: ["堆"]          },
+  { id: 347,  title: "前 K 个高频元素",                       slug: "top-k-frequent-elements",                                    difficulty: "Medium", tags: ["堆"]          },
+  { id: 295,  title: "数据流的中位数",                        slug: "find-median-from-data-stream",                               difficulty: "Hard",   tags: ["堆"]          },
+  // ── 贪心算法 ──────────────────────────────────────────────────────────
+  { id: 121,  title: "买卖股票的最佳时机",                    slug: "best-time-to-buy-and-sell-stock",                            difficulty: "Easy",   tags: ["贪心算法"]    },
+  { id: 55,   title: "跳跃游戏",                              slug: "jump-game",                                                  difficulty: "Medium", tags: ["贪心算法"]    },
+  { id: 45,   title: "跳跃游戏 II",                           slug: "jump-game-ii",                                               difficulty: "Medium", tags: ["贪心算法"]    },
+  { id: 763,  title: "划分字母区间",                          slug: "partition-labels",                                           difficulty: "Medium", tags: ["贪心算法"]    },
+  // ── 动态规划 ──────────────────────────────────────────────────────────
+  { id: 70,   title: "爬楼梯",                                slug: "climbing-stairs",                                            difficulty: "Easy",   tags: ["动态规划"]    },
+  { id: 118,  title: "杨辉三角",                              slug: "pascals-triangle",                                           difficulty: "Easy",   tags: ["动态规划"]    },
+  { id: 198,  title: "打家劫舍",                              slug: "house-robber",                                               difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 279,  title: "完全平方数",                            slug: "perfect-squares",                                            difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 322,  title: "零钱兑换",                              slug: "coin-change",                                                difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 139,  title: "单词拆分",                              slug: "word-break",                                                 difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 300,  title: "最长递增子序列",                        slug: "longest-increasing-subsequence",                             difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 152,  title: "乘积最大子数组",                        slug: "maximum-product-subarray",                                   difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 416,  title: "分割等和子集",                          slug: "partition-equal-subset-sum",                                 difficulty: "Medium", tags: ["动态规划"]    },
+  { id: 32,   title: "最长有效括号",                          slug: "longest-valid-parentheses",                                  difficulty: "Hard",   tags: ["动态规划"]    },
+  // ── 多维动态规划 ──────────────────────────────────────────────────────
+  { id: 62,   title: "不同路径",                              slug: "unique-paths",                                               difficulty: "Medium", tags: ["多维动态规划"] },
+  { id: 64,   title: "最小路径和",                            slug: "minimum-path-sum",                                           difficulty: "Medium", tags: ["多维动态规划"] },
+  { id: 5,    title: "最长回文子串",                          slug: "longest-palindromic-substring",                              difficulty: "Medium", tags: ["多维动态规划"] },
+  { id: 1143, title: "最长公共子序列",                        slug: "longest-common-subsequence",                                 difficulty: "Medium", tags: ["多维动态规划"] },
+  { id: 72,   title: "编辑距离",                              slug: "edit-distance",                                              difficulty: "Medium", tags: ["多维动态规划"] },
+  // ── 技巧 ──────────────────────────────────────────────────────────────
+  { id: 136,  title: "只出现一次的数字",                      slug: "single-number",                                              difficulty: "Easy",   tags: ["技巧"]        },
+  { id: 169,  title: "多数元素",                              slug: "majority-element",                                           difficulty: "Easy",   tags: ["技巧"]        },
+  { id: 75,   title: "颜色分类",                              slug: "sort-colors",                                                difficulty: "Medium", tags: ["技巧"]        },
+  { id: 31,   title: "下一个排列",                            slug: "next-permutation",                                           difficulty: "Medium", tags: ["技巧"]        },
+  { id: 287,  title: "寻找重复数",                            slug: "find-the-duplicate-number",                                  difficulty: "Medium", tags: ["技巧"]        },
+];
+
+// ============================================================
+// 常量 & 状态
+// ============================================================
+const STORAGE_KEY  = 'lc_hot100_tracker';
+
+/** id → problem 对象，供 filterTable 做 O(1) 查找 */
+const PROBLEMS_MAP = new Map(PROBLEMS.map(p => [p.id, p]));
+
+/** 力扣 Hot 100 官方 17 个专题（顺序与官网一致） */
+const TAGS = ['全部', '哈希', '双指针', '滑动窗口', '子串', '普通数组', '矩阵',
+              '链表', '二叉树', '图论', '回溯', '二分查找', '栈', '堆',
+              '贪心算法', '动态规划', '多维动态规划', '技巧'];
+
+/**
+ * 力扣 Hot 100 官方专题题目顺序（严格按 leetcode.cn 官网排列）
+ * 用于 renderTable() 中每个专题分组内的题目排序
+ * 来源：用户从力扣官网核实确认
+ */
+const TAG_ORDER = {
+  '哈希':         [1, 49, 128],
+  '双指针':       [283, 11, 15, 42],
+  '滑动窗口':     [3, 438],
+  '子串':         [560, 239, 76],
+  '普通数组':     [53, 56, 189, 238, 41],
+  '矩阵':         [73, 54, 48, 240],
+  '链表':         [160, 206, 234, 141, 142, 21, 2, 19, 24, 25, 138, 148, 23, 146],
+  '二叉树':       [94, 104, 226, 101, 543, 102, 108, 98, 230, 199, 114, 105, 437, 236, 124],
+  '图论':         [200, 994, 207, 208],
+  '回溯':         [46, 78, 17, 39, 22, 79, 131, 51],
+  '二分查找':     [35, 74, 34, 33, 153, 4],
+  '栈':           [20, 155, 394, 739, 84],
+  '堆':           [215, 347, 295],
+  '贪心算法':     [121, 55, 45, 763],
+  '动态规划':     [70, 118, 198, 279, 322, 139, 300, 152, 416, 32],
+  '多维动态规划': [62, 64, 5, 1143, 72],
+  '技巧':         [136, 169, 75, 31, 287],
+};
+
+
+/** 每个专题的折叠状态，true = 已折叠，默认全部展开 */
+const foldState = {};
+
+/** 中文序号（与 TAGS.slice(1) 对应，共 17 个专题） */
+const ORDINALS = ['一','二','三','四','五','六','七','八','九',
+                  '十','十一','十二','十三','十四','十五','十六','十七'];
+
+const LC_BASE = 'https://leetcode.cn/problems/';
+
+/**
+ * 从 localStorage 读取刷题记录，返回 { map, set }
+ *
+ * v2 格式（新）：{ "1": { count: 3, lastAt: "2026-05-27T10:00:00Z" }, ... }
+ * v1 格式（旧）：[1, 2, 42, ...]  ← 自动迁移为 v2，静默无感知
+ */
+function loadState() {
+  try {
+    const raw    = localStorage.getItem(STORAGE_KEY);
+    const newMap = new Map();
+    const newSet = new Set();
+
+    if (raw) {
+      const parsed = JSON.parse(raw);
+
+      if (Array.isArray(parsed)) {
+        // ── v1 旧格式：自动迁移为 v2 ──────────────────────────
+        parsed.forEach(id => {
+          newMap.set(Number(id), { count: 1, lastAt: null });
+          newSet.add(Number(id));
+        });
+        // 立即回写 v2 格式，下次启动不再重复迁移
+        const obj = {};
+        newMap.forEach((d, id) => { obj[id] = d; });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      } else {
+        // ── v2 格式：直接读取 ───────────────────────────────────
+        Object.entries(parsed).forEach(([idStr, data]) => {
+          const id  = Number(idStr);
+          const cnt = data.count || 1;
+          newMap.set(id, { count: cnt, lastAt: data.lastAt || null });
+          if (cnt > 0) newSet.add(id);
+        });
+      }
+    }
+
+    return { map: newMap, set: newSet };
+  } catch {
+    return { map: new Map(), set: new Set() };
+  }
+}
+
+/**
+ * 将 attemptMap 写回 localStorage（v2 格式）
+ * @param {Map<number, {count:number, lastAt:string|null}>} map
+ */
+function saveState(map) {
+  const obj = {};
+  map.forEach((data, id) => { obj[id] = data; });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+}
+
+/**
+ * attemptMap：Map<id, {count, lastAt}>  每题刷题次数 + 最近刷题时间
+ * doneSet   ：Set<id>  count > 0 的题（驱动进度图表 / 表格样式等现有逻辑）
+ */
+let { map: attemptMap, set: doneSet } = loadState();
+
+// ============================================================
+// R8：masteredSet — 已掌握题目（不出现在复习计划中）
+// ============================================================
+const MASTERED_KEY = 'lc_hot100_mastered';
+
+/** 从 localStorage 读取掌握列表 */
+function loadMastered() {
+  try {
+    const raw = localStorage.getItem(MASTERED_KEY);
+    return new Set((JSON.parse(raw || '[]')).map(Number));
+  } catch { return new Set(); }
+}
+
+/** 将掌握列表写回 localStorage */
+function saveMastered(set) {
+  localStorage.setItem(MASTERED_KEY, JSON.stringify([...set]));
+}
+
+let masteredSet = loadMastered();
+
+// ============================================================
+// V4 R1：Streak 打卡系统
+// ============================================================
+
+/** 获取用户本地 YYYY-MM-DD（offset 为向前偏移天数） */
+function getLocalDateStr(offsetDays = 0) {
+  const d = new Date();
+  if (offsetDays) d.setDate(d.getDate() - offsetDays);
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+
+/** 任意 Date 对象转 YYYY-MM-DD 字符串 */
+function dateToStr(d) {
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+
+// streak 运行时状态（登录后从云端拉取）
+let streakData = {
+  currentStreak:  0,
+  longestStreak:  0,
+  lastActiveDate: null,
+  totalActiveDays: 0,
+  freezeCount:    2,
+};
+// 近 365 天活跃 Map<dateStr, problemCount>
+let activityMap = new Map();
+
+// ============================================================
+// P2：Supabase 运行时状态
+// ============================================================
+let sbClient         = null;   // Supabase 客户端实例
+let currentUser      = null;   // 当前登录用户 { id, email, username }
+let compareChartInst = null;   // 统计弹窗：对比柱状图实例（防止重复 new Chart）
+let historyChartInst = null;   // 统计弹窗：历史折线图实例
+let reviewChartInst  = null;   // 复习计划：30 天曲线图实例
+
+// ============================================================
+// 图表（Chart.js，CDN 不可用时自动降级）
+// ============================================================
+let chart = null;
+
+function initChart() {
+  if (typeof Chart === 'undefined') {
+    // CDN 加载失败：隐藏 canvas，显示降级进度条
+    document.getElementById('progressChart').style.display = 'none';
+    document.getElementById('fallbackWrap').style.display  = 'block';
+    return;
+  }
+  chart = new Chart(document.getElementById('progressChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['已完成', '待刷'],
+      datasets: [{
+        data: [0, PROBLEMS.length],
+        backgroundColor: ['#3fb950', '#21262d'],
+        borderColor:     ['#2ea043', '#30363d'],
+        borderWidth: 1,
+        hoverOffset: 6,
+      }]
+    },
+    options: {
+      cutout: '68%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} 题` }
+        }
+      },
+      animation: { duration: 350, easing: 'easeInOutQuart' }
+    }
+  });
+}
+
+/** 刷新图表 + 所有统计数字 */
+function updateStats() {
+  const total = PROBLEMS.length;
+  const done  = doneSet.size;
+  const pct   = total > 0 ? Math.round(done / total * 100) : 0;
+
+  document.getElementById('pctNumber').textContent = pct + '%';
+  document.getElementById('pctSub').textContent    = `${done} / ${total} 已完成`;
+
+  // 按难度统计
+  const c = { Easy: [0,0], Medium: [0,0], Hard: [0,0] }; // [done, total]
+  PROBLEMS.forEach(p => {
+    c[p.difficulty][1]++;
+    if (doneSet.has(p.id)) c[p.difficulty][0]++;
+  });
+
+  const setDiff = (key, barId, cntId) => {
+    const [d, t] = c[key];
+    document.getElementById(cntId).textContent    = `${d}/${t}`;
+    document.getElementById(barId).style.width    = (t ? Math.round(d/t*100) : 0) + '%';
+  };
+  setDiff('Easy',   'barEasy',   'cntEasy');
+  setDiff('Medium', 'barMedium', 'cntMedium');
+  setDiff('Hard',   'barHard',   'cntHard');
+
+  // 更新图表
+  if (chart) {
+    chart.data.datasets[0].data = [done, total - done];
+    chart.update();
+  } else {
+    document.getElementById('fallbackBar').style.width = pct + '%';
+  }
+
+  // R1：同步刷新专题标题栏的进度条 + 统计文字
+  updateTopicStats();
+}
+
+// ============================================================
+// P2：Supabase 多人模式函数
+// ============================================================
+
+/** 初始化 Supabase（页面加载时调用） */
+/** V4 R6：导出数据为 JSON */
+function exportData() {
+  const progress = {};
+  attemptMap.forEach((v, k) => { progress[k] = v; });
+  const payload = {
+    version: 2,
+    exported_at: new Date().toISOString(),
+    progress,
+    mastered: [...masteredSet],
+    streak: { ...streakData },
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `leetcode_tracker_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('数据已导出 📦');
+}
+
+/** V4 R6：导入 JSON（合并：保留次数较多的） */
+function importData() {
+  const input  = document.createElement('input');
+  input.type   = 'file';
+  input.accept = '.json';
+  input.onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data.progress || typeof data.progress !== 'object')
+        throw new Error('格式不对，请选择本工具导出的 JSON');
+      let merged = 0;
+      Object.entries(data.progress).forEach(([k, v]) => {
+        const id  = Number(k), cur = attemptMap.get(id);
+        if (!cur || v.count > cur.count) { attemptMap.set(id, { count: v.count, lastAt: v.lastAt }); merged++; }
+      });
+      saveState(attemptMap);
+      if (Array.isArray(data.mastered)) { data.mastered.forEach(id => masteredSet.add(Number(id))); saveMastered(masteredSet); }
+      renderTable(); updateStats();
+      showToast(`导入成功！合并了 ${merged} 条新记录 ✅`);
+    } catch (err) { showToast('导入失败：' + err.message, 'error'); }
+  };
+  document.body.appendChild(input); input.click(); document.body.removeChild(input);
+}
+
+
+/** 初始化 Supabase（页面加载时调用） */
+function initSupabase() {
+  if (!IS_SUPABASE_CONFIGURED) {
+    // 未填写配置：显示引导横幅
+    document.getElementById('configBanner').style.display = '';
+    return;
+  }
+  if (typeof window.supabase === 'undefined') {
+    // SDK CDN 加载失败：降级为单机模式
+    document.getElementById('configBanner').style.display = '';
+    showToast('Supabase SDK 加载失败，已降级为单机模式', 'error');
+    return;
+  }
+
+  sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // 多人模式：隐藏导航栏重置按钮（已移至用户下拉菜单）
+  document.getElementById('resetBtn').style.display = 'none';
+
+  // 显示多人功能按钮 & 登录区
+  document.getElementById('btnReview').style.display      = '';
+  document.getElementById('btnStats').style.display       = '';
+  document.getElementById('btnLeaderboard').style.display = '';
+  document.getElementById('loginArea').style.display      = '';
+
+  // 监听认证状态（登录/退出自动触发）
+  sbClient.auth.onAuthStateChange((_event, session) => {
+    handleAuthChange(session);
+  });
+
+  // 读取当前已有 session（页面刷新后恢复）
+  sbClient.auth.getSession().then(({ data: { session } }) => {
+    handleAuthChange(session);
+  });
+}
+
+/** 认证状态变更：更新 UI + 数据同步 */
+async function handleAuthChange(session) {
+  if (session && session.user) {
+    const user = session.user;
+
+    // 获取 profiles 表中的用户名
+    const { data: profile } = await sbClient
+      .from('profiles')
+      .select('username')
+      .eq('id', user.id)
+      .single();
+
+    currentUser = {
+      id:       user.id,
+      email:    user.email,
+      username: profile?.username || user.email.split('@')[0],
+    };
+
+    // 更新 UI：显示用户下拉菜单，隐藏登录按钮
+    document.getElementById('loginArea').style.display    = 'none';
+    document.getElementById('userMenuWrap').style.display = '';
+    document.getElementById('userName').textContent       = currentUser.username;
+    document.getElementById('userAvatar').textContent     = currentUser.username.charAt(0).toUpperCase();
+    document.getElementById('ddEmail').textContent        = currentUser.email;
+
+    // 合并本地 ↔ 云端数据，再刷新全网完成率
+    await mergeLocalToCloud();
+    await loadGlobalRates();
+    loadStreakData();   // V4 R1：异步加载 streak（不阻塞登录流程）
+  } else {
+    // 未登录 / 退出登录
+    currentUser = null;
+    document.getElementById('userMenuWrap').style.display = 'none';
+    document.getElementById('loginArea').style.display    = '';
+    document.getElementById('streakBadge').style.display  = 'none';
+    document.getElementById('freezeBadge').style.display  = 'none';
+    streakData = { currentStreak:0, longestStreak:0, lastActiveDate:null, totalActiveDays:0, freezeCount:2 };
+    activityMap = new Map();
+    setRateColumnVisible(false);
+  }
+}
+
+/**
+ * 登录后将本地与云端双向合并（v2：取 attempt_count 较大者）
+ *
+ * 合并规则：对每道题取 max(本地 count, 云端 count)
+ *   - 云端更大 → 更新本地 attemptMap / doneSet，刷新 UI
+ *   - 本地更大 → upsert 到云端（覆盖云端旧值）
+ *   - lastAt 取两边较新的时间
+ */
+async function mergeLocalToCloud() {
+  if (!currentUser || !sbClient) return;
+  try {
+    // 拉取云端全量记录（含 count + 时间）
+    const { data: cloud, error } = await sbClient
+      .from('completions')
+      .select('problem_id, attempt_count, last_attempted_at, mastered')
+      .eq('user_id', currentUser.id);
+    if (error) throw error;
+
+    const cloudMap = new Map();
+    (cloud || []).forEach(r => {
+      cloudMap.set(r.problem_id, { count: r.attempt_count, lastAt: r.last_attempted_at, mastered: r.mastered });
+      // R8：云端 mastered=true 时同步到本地
+      if (r.mastered && !masteredSet.has(r.problem_id)) {
+        masteredSet.add(r.problem_id);
+      }
+    });
+    saveMastered(masteredSet);
+
+    let localChanged = false;
+    const toUpsert   = [];
+
+    // 遍历本地 ∪ 云端所有 problem_id
+    const allPids = new Set([...attemptMap.keys(), ...cloudMap.keys()]);
+
+    allPids.forEach(pid => {
+      const local = attemptMap.get(pid);
+      const remote = cloudMap.get(pid);
+
+      const lc = local?.count  || 0;
+      const rc = remote?.count || 0;
+
+      // lastAt：取较新的时间（null 视为最早）
+      const ll = local?.lastAt  || null;
+      const rl = remote?.lastAt || null;
+      const bestLastAt = (!ll && !rl) ? null
+                       : (!ll) ? rl
+                       : (!rl) ? ll
+                       : (ll > rl ? ll : rl);
+
+      const finalCount = Math.max(lc, rc);
+      if (finalCount === 0) return;  // 双方都为 0，跳过
+
+      // 本地需要更新？
+      if (finalCount !== lc || bestLastAt !== ll) {
+        attemptMap.set(pid, { count: finalCount, lastAt: bestLastAt });
+        doneSet.add(pid);
+        localChanged = true;
+      }
+
+      // 云端需要更新？（本地 count 更大，或 lastAt 更新）
+      if (finalCount !== rc || bestLastAt !== rl) {
+        toUpsert.push({
+          user_id:           currentUser.id,
+          problem_id:        pid,
+          attempt_count:     finalCount,
+          last_attempted_at: bestLastAt || new Date().toISOString(),
+        });
+      }
+    });
+
+    // 批量 upsert 差异到云端
+    if (toUpsert.length > 0) {
+      const { error: upErr } = await sbClient.from('completions').upsert(
+        toUpsert,
+        { onConflict: 'user_id,problem_id' }
+      );
+      if (upErr) throw upErr;
+    }
+
+    // 本地有变更时保存并刷新 UI
+    if (localChanged) {
+      saveState(attemptMap);
+      renderTable();
+      updateStats();
+    }
+  } catch (err) {
+    console.warn('[P2] mergeLocalToCloud:', err);
+    showToast('云端同步失败，数据已保存到本地', 'error');
+  }
+}
+
+/**
+ * 将单题状态同步到云端（fire-and-forget，错误静默降级）
+ *   done = true  → INSERT（若行已存在则跳过，不覆盖云端已有 attempt_count）
+ *   done = false → DELETE（重置为「待刷」）
+ */
+async function syncToCloud(problemId, done) {
+  if (!currentUser || !sbClient) return;
+  try {
+    if (done) {
+      const local = attemptMap.get(problemId);
+      const { error } = await sbClient.from('completions').insert({
+        user_id:           currentUser.id,
+        problem_id:        problemId,
+        attempt_count:     local?.count  || 1,
+        last_attempted_at: local?.lastAt || new Date().toISOString(),
+      });
+      // 23505 = unique_violation：行已存在（可能来自其他设备），忽略即可
+      if (error && error.code !== '23505') throw error;
+    } else {
+      // 重置为「待刷」：DELETE 整行
+      const { error } = await sbClient.from('completions').delete()
+        .eq('user_id',    currentUser.id)
+        .eq('problem_id', problemId);
+      if (error) throw error;
+    }
+  } catch (err) {
+    console.warn('[P2] syncToCloud:', err);
+    showToast('云端同步失败，数据已保存到本地', 'error');
+  }
+}
+
+/** 一次性加载所有题目的全网完成率，更新表格列 */
+async function loadGlobalRates() {
+  if (!sbClient) return;
+  try {
+    // 获取所有完成记录（仅需 problem_id）
+    const { data: rows, error: e1 } = await sbClient
+      .from('completions')
+      .select('problem_id');
+    if (e1) throw e1;
+
+    // 获取已注册用户总数
+    const { count: userTotal, error: e2 } = await sbClient
+      .from('profiles')
+      .select('id', { count: 'exact', head: true });
+    if (e2) throw e2;
+
+    const total = userTotal || 1;
+
+    // 统计每题完成人数
+    const cntMap = {};
+    (rows || []).forEach(({ problem_id }) => {
+      cntMap[problem_id] = (cntMap[problem_id] || 0) + 1;
+    });
+
+    // 写入 DOM
+    setRateColumnVisible(true);
+    document.querySelectorAll('.td-rate').forEach(td => {
+      const pid = Number(td.dataset.pid);
+      const cnt = cntMap[pid] || 0;
+      const pct = Math.round(cnt / total * 100);
+      td.innerHTML = cnt > 0
+        ? `${pct}%&nbsp;<span style="color:#6e7681">(${cnt}人)</span>`
+        : `<span style="color:#6e7681">—</span>`;
+    });
+  } catch (err) {
+    console.warn('[P2] loadGlobalRates:', err);
+  }
+}
+
+/** 显示或隐藏全网完成率列 */
+function setRateColumnVisible(visible) {
+  document.getElementById('thRate').style.display = visible ? '' : 'none';
+  document.querySelectorAll('.td-rate').forEach(td => {
+    td.style.display = visible ? '' : 'none';
+  });
+}
+
+// R3：排行榜缓存数据 + 当前排序键
+let lbCachedRows = null;       // 缓存本次打开后拉取到的原始行数组
+let lbSortKey    = 'attempts'; // 默认按「总刷题次数」降序
+
+/** 显示排行榜模态框（每次打开都重新拉取云端数据） */
+async function showLeaderboard() {
+  openModal('modalLeaderboard');
+  lbCachedRows = null;          // 每次打开强制重新拉取
+  const body = document.getElementById('leaderboardBody');
+  body.innerHTML = '<div class="loading-hint">加载中…</div>';
+  try {
+    const [{ data: comps, error: e1 }, { data: profiles, error: e2 }, { data: streaks, error: e3 }] = await Promise.all([
+      sbClient.from('completions')
+        .select('user_id, completed_at, attempt_count, last_attempted_at'),
+      sbClient.from('profiles').select('id, username'),
+      sbClient.from('user_streaks').select('user_id, current_streak'),   // V4 R1
+    ]);
+    if (e1 || e2) throw e1 || e2;
+
+    // 每个用户：完成题数 + 总刷题次数 + 最近活跃时间
+    const userStat = {};
+    (comps || []).forEach(({ user_id, completed_at, attempt_count, last_attempted_at }) => {
+      if (!userStat[user_id]) userStat[user_id] = { cnt: 0, attempts: 0, lastAt: null };
+      userStat[user_id].cnt++;
+      userStat[user_id].attempts += (attempt_count || 1);
+      // 最近活跃时间：优先用 last_attempted_at（更准确），兜底 completed_at
+      const t = last_attempted_at || completed_at;
+      if (!userStat[user_id].lastAt || t > userStat[user_id].lastAt)
+        userStat[user_id].lastAt = t;
+    });
+
+    // streak map: user_id → current_streak
+    const streakMap = {};
+    (streaks || []).forEach(r => { streakMap[r.user_id] = r.current_streak || 0; });
+
+    lbCachedRows = (profiles || []).map(p => ({
+      id:       p.id,
+      username: p.username,
+      cnt:      userStat[p.id]?.cnt      || 0,
+      attempts: userStat[p.id]?.attempts || 0,
+      lastAt:   userStat[p.id]?.lastAt   || null,
+      pct:      Math.round((userStat[p.id]?.cnt || 0) / PROBLEMS.length * 100),
+      streak:   streakMap[p.id]          || 0,   // V4 R1
+    }));
+
+    renderLeaderboard(body);
+  } catch (err) {
+    console.warn('[P2] showLeaderboard:', err);
+    body.innerHTML = '<div class="loading-hint">加载失败，请稍后重试</div>';
+  }
+}
+
+/**
+ * 将缓存数据按当前 lbSortKey 排序后渲染到排行榜 body
+ * 表头点击时直接调用本函数（无需重新请求云端）
+ */
+function renderLeaderboard(body) {
+  if (!lbCachedRows) return;
+
+  const sorted = [...lbCachedRows].sort((a, b) => {
+    if (lbSortKey === 'attempts') return b.attempts - a.attempts;
+    if (lbSortKey === 'streak')   return b.streak   - a.streak;
+    return b.cnt - a.cnt;
+  });
+
+  if (!sorted.length) {
+    body.innerHTML = '<div class="loading-hint">暂无用户数据</div>';
+    return;
+  }
+
+  const fmt = t => {
+    if (!t) return '—';
+    const d = new Date(t);
+    return `${d.getMonth()+1}/${d.getDate()} ` +
+           `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  };
+  const isMe     = id   => currentUser && id === currentUser.id;
+  const sortIcon = key  => lbSortKey === key ? ' ↓' : '';
+
+  body.innerHTML = `
+    <table class="lb-table">
+      <thead><tr>
+        <th>#</th>
+        <th>用户名</th>
+        <th class="lb-th-sort${lbSortKey === 'cnt'      ? ' active' : ''}" data-sort="cnt"     >完成题数${sortIcon('cnt')}</th>
+        <th class="lb-th-sort${lbSortKey === 'attempts' ? ' active' : ''}" data-sort="attempts">总刷题次数${sortIcon('attempts')}</th>
+        <th class="lb-th-sort${lbSortKey === 'streak'   ? ' active' : ''}" data-sort="streak"  >🔥 连续${sortIcon('streak')}</th>
+        <th>完成率</th>
+        <th>最近活跃</th>
+      </tr></thead>
+      <tbody>${sorted.map((r, i) => `
+        <tr ${isMe(r.id) ? 'class="me"' : ''}>
+          <td class="lb-rank">${i + 1}</td>
+          <td>${r.username}${isMe(r.id) ? ' <span style="color:#58a6ff;font-size:11px">(我)</span>' : ''}</td>
+          <td class="lb-cnt">${r.cnt}</td>
+          <td class="lb-attempts">${r.attempts}</td>
+          <td class="lb-streak">${r.streak > 0 ? '🔥' + r.streak : '—'}</td>
+          <td class="lb-pct">${r.pct}%</td>
+          <td class="lb-time">${fmt(r.lastAt)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+
+  // 表头排序事件（每次重渲后重新绑定）
+  body.querySelectorAll('.lb-th-sort').forEach(th => {
+    th.addEventListener('click', () => {
+      lbSortKey = th.dataset.sort;
+      renderLeaderboard(body);
+    });
+  });
+}
+
+/** 显示数据统计模态框 */
+async function showStats() {
+  openModal('modalStats');
+  renderHeatmap();   // V4 R1：用本地 activityMap 渲染热力图（无需额外请求）
+  renderRadarChart();  // V4 R2
+  renderWeakAreas();   // V4 R2
+  const weekBody = document.getElementById('weekCompareBody');
+  weekBody.innerHTML = '<div class="loading-hint">加载中…</div>';
+
+  if (!currentUser) {
+    weekBody.innerHTML = '<div class="loading-hint">请先登录查看个人统计</div>';
+    return;
+  }
+  try {
+    // 本用户的全部完成记录
+    const { data: mine, error: e1 } = await sbClient
+      .from('completions')
+      .select('problem_id, completed_at')
+      .eq('user_id', currentUser.id);
+    if (e1) throw e1;
+
+    // 计算本周 / 上周时间段（以周一 00:00 为界）
+    const now = new Date();
+    const dow = (now.getDay() + 6) % 7;
+    const thisMonday = new Date(now);
+    thisMonday.setHours(0, 0, 0, 0);
+    thisMonday.setDate(now.getDate() - dow);
+    const lastMonday = new Date(thisMonday);
+    lastMonday.setDate(thisMonday.getDate() - 7);
+
+    const thisCnt = (mine || []).filter(r => new Date(r.completed_at) >= thisMonday).length;
+    const lastCnt = (mine || []).filter(r => {
+      const d = new Date(r.completed_at);
+      return d >= lastMonday && d < thisMonday;
+    }).length;
+
+    const diff    = thisCnt - lastCnt;
+    const gPct    = lastCnt > 0 ? Math.round(Math.abs(diff) / lastCnt * 100) : (diff !== 0 ? 100 : 0);
+    const gCls    = diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat';
+    const gText   = diff > 0 ? `↑ +${gPct}%` : diff < 0 ? `↓ -${gPct}%` : '持平';
+
+    weekBody.innerHTML = `
+      <div class="week-compare">
+        <div>
+          <div class="week-num">${lastCnt}</div>
+          <div class="week-label">上周</div>
+        </div>
+        <div class="week-arrow">→</div>
+        <div>
+          <div class="week-num" style="color:#3fb950">${thisCnt}</div>
+          <div class="week-label">本周</div>
+          <div class="growth-badge ${gCls}">${gText}</div>
+        </div>
+      </div>`;
+
+    // 全体用户完成数（用于 Top 3 对比）
+    const [{ data: allComp, error: e2 }, { data: allProf, error: e3 }] = await Promise.all([
+      sbClient.from('completions').select('user_id'),
+      sbClient.from('profiles').select('id, username'),
+    ]);
+    if (e2 || e3) throw e2 || e3;
+
+    const cntByUser = {};
+    (allComp || []).forEach(({ user_id }) => {
+      cntByUser[user_id] = (cntByUser[user_id] || 0) + 1;
+    });
+
+    const sorted = (allProf || [])
+      .map(p => ({ id: p.id, username: p.username, cnt: cntByUser[p.id] || 0 }))
+      .sort((a, b) => b.cnt - a.cnt);
+
+    const top3 = sorted.slice(0, 3);
+    const meEntry = sorted.find(u => u.id === currentUser.id);
+    const compareList = [...top3];
+    if (meEntry && !top3.find(u => u.id === currentUser.id)) {
+      compareList.push({ ...meEntry });
+    }
+
+    // 对比柱状图
+    const cCtx = document.getElementById('compareChart').getContext('2d');
+    if (compareChartInst) compareChartInst.destroy();
+    compareChartInst = new Chart(cCtx, {
+      type: 'bar',
+      data: {
+        labels: compareList.map(u =>
+          u.id === currentUser.id ? u.username + ' (我)' : u.username),
+        datasets: [{
+          data: compareList.map(u => u.cnt),
+          backgroundColor: compareList.map(u =>
+            u.id === currentUser.id ? '#388bfd' : '#30363d'),
+          borderColor: compareList.map(u =>
+            u.id === currentUser.id ? '#58a6ff' : '#444c56'),
+          borderWidth: 1,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+          y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' }, beginAtZero: true },
+        }
+      }
+    });
+
+    // 近 8 周完成分布（按该周周一日期分桶）
+    const getMondayKey = dateStr => {
+      const d = new Date(dateStr);
+      const day = (d.getDay() + 6) % 7;
+      d.setDate(d.getDate() - day);
+      d.setHours(0, 0, 0, 0);
+      return d.toISOString().slice(0, 10); // YYYY-MM-DD
+    };
+
+    const weekMap = {};
+    (mine || []).forEach(r => {
+      const wk = getMondayKey(r.completed_at);
+      weekMap[wk] = (weekMap[wk] || 0) + 1;
+    });
+
+    const wLabels = [], wData = [];
+    for (let i = 7; i >= 0; i--) {
+      const d = new Date(thisMonday);
+      d.setDate(thisMonday.getDate() - i * 7);
+      const key = d.toISOString().slice(0, 10);
+      wLabels.push(`${d.getMonth() + 1}/${d.getDate()}`);
+      wData.push(weekMap[key] || 0);
+    }
+
+    const hCtx = document.getElementById('historyChart').getContext('2d');
+    if (historyChartInst) historyChartInst.destroy();
+    historyChartInst = new Chart(hCtx, {
+      type: 'bar',
+      data: {
+        labels: wLabels,
+        datasets: [{
+          label: '完成题数',
+          data: wData,
+          backgroundColor: '#238636',
+          borderColor: '#2ea043',
+          borderWidth: 1,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+          y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' }, beginAtZero: true, ticks: { precision: 0, color: '#8b949e' } },
+        }
+      }
+    });
+  } catch (err) {
+    console.warn('[P2] showStats:', err);
+    weekBody.innerHTML = '<div class="loading-hint">加载失败，请稍后重试</div>';
+  }
+}
+
+/** 登录 */
+async function doLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pwd   = document.getElementById('loginPwd').value;
+  const msg   = document.getElementById('loginMsg');
+  const btn   = document.getElementById('btnDoLogin');
+
+  if (!email || !pwd) { showAuthMsg(msg, 'error', '请填写邮箱和密码'); return; }
+  btn.disabled = true; btn.textContent = '登录中…';
+  showAuthMsg(msg, '', '');
+
+  const { error } = await sbClient.auth.signInWithPassword({ email, password: pwd });
+  btn.disabled = false; btn.textContent = '登录';
+  if (error) {
+    showAuthMsg(msg, 'error',
+      error.message === 'Invalid login credentials' ? '邮箱或密码错误' : error.message);
+  } else {
+    closeModal('modalAuth');
+    showToast('登录成功！', 'success');
+  }
+}
+
+/** 注册 */
+async function doRegister() {
+  const email = document.getElementById('regEmail').value.trim();
+  const pwd   = document.getElementById('regPwd').value;
+  const pwd2  = document.getElementById('regPwd2').value;
+  const msg   = document.getElementById('registerMsg');
+  const btn   = document.getElementById('btnDoRegister');
+
+  if (!email || !pwd) { showAuthMsg(msg, 'error', '请填写邮箱和密码'); return; }
+  if (pwd.length < 6)  { showAuthMsg(msg, 'error', '密码至少 6 位'); return; }
+  if (pwd !== pwd2)    { showAuthMsg(msg, 'error', '两次密码不一致'); return; }
+
+  btn.disabled = true; btn.textContent = '注册中…';
+  showAuthMsg(msg, '', '');
+
+  const { data, error } = await sbClient.auth.signUp({ email, password: pwd });
+  btn.disabled = false; btn.textContent = '注册账号';
+
+  if (error) {
+    showAuthMsg(msg, 'error', error.message);
+  } else if (data.session) {
+    // 邮箱验证已关闭，自动登录
+    closeModal('modalAuth');
+    showToast('注册成功，已自动登录', 'success');
+  } else {
+    // 邮箱验证已开启：提示查收邮件
+    showAuthMsg(msg, 'success',
+      '注册成功！请查收确认邮件，点击验证链接后再登录。');
+  }
+}
+
+/** 退出登录 */
+async function doLogout() {
+  if (!sbClient) return;
+  await sbClient.auth.signOut();
+  showToast('已退出登录', 'success');
+}
+
+/** 打开模态框 */
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+/** 关闭模态框 */
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+/** 显示 auth 表单消息 */
+function showAuthMsg(el, type, text) {
+  el.className   = 'auth-msg' + (type ? ' ' + type : '');
+  el.textContent = text;
+  if (!type) el.style.display = 'none';
+}
+
+/** 显示 Toast 通知（3.5 秒自动消失） */
+let _toastTimer;
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className   = 'toast' + (type ? ' ' + type : '');
+  t.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ============================================================
+// 渲染表格
+// ============================================================
+
+const DIFF_MAP = {
+  Easy:   { cls: 'easy',   text: '简单' },
+  Medium: { cls: 'medium', text: '中等' },
+  Hard:   { cls: 'hard',   text: '困难' },
+};
+
+/**
+ * 渲染题目表格（R1 纵向专题分组版）
+ * 每个专题生成一行 topic-header-row + 若干题目行
+ * 一道题若属于多个专题，在每个专题下各出现一次（多标签题）
+ */
+function renderTable() {
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  TAGS.slice(1).forEach((tag, idx) => {
+    // 该专题下的题目，严格按力扣官方教学顺序排列（TAG_ORDER），未覆盖的题按题号兜底
+    const order = TAG_ORDER[tag] || [];
+    const probs = PROBLEMS.filter(p => p.tags.includes(tag)).sort((a, b) => {
+      const ia = order.indexOf(a.id);
+      const ib = order.indexOf(b.id);
+      if (ia === -1 && ib === -1) return a.id - b.id;  // 都不在 ORDER 里：按题号
+      if (ia === -1) return 1;   // a 不在 ORDER：排末尾
+      if (ib === -1) return -1;  // b 不在 ORDER：排末尾
+      return ia - ib;
+    });
+    if (!probs.length) return;
+
+    const doneCount = probs.filter(p => doneSet.has(p.id)).length;
+    const pct       = Math.round(doneCount / probs.length * 100);
+    const folded    = !!foldState[tag];
+
+    // ── 专题标题行 ──────────────────────────────────────────
+    const hRow = document.createElement('tr');
+    hRow.className   = 'topic-header-row';
+    hRow.dataset.tag = tag;
+    hRow.innerHTML   = `<td colspan="5" class="topic-header-cell">
+      <div class="topic-header-inner">
+        <button class="topic-toggle-btn" data-tag="${tag}" title="${folded ? '展开' : '折叠'}">${folded ? '▸' : '▾'}</button>
+        <span class="topic-ordinal">${ORDINALS[idx]}、</span>
+        <span class="topic-name">${tag}</span>
+        <div class="topic-bar-outer">
+          <div class="topic-bar-inner" data-bar="${tag}" style="width:${pct}%"></div>
+        </div>
+        <span class="topic-stat" data-stat="${tag}">${probs.length} 题 / 已完成 ${doneCount}</span>
+      </div></td>`;
+    frag.appendChild(hRow);
+
+    // ── 该专题下的题目行 ───────────────────────────────────
+    probs.forEach(p => {
+      const isDone = doneSet.has(p.id);
+      const d      = DIFF_MAP[p.difficulty];
+      const cnt    = attemptMap.get(p.id)?.count || 1;
+      const tr     = document.createElement('tr');
+      if (isDone) tr.classList.add('is-done');
+      if (folded)  tr.style.display = 'none';
+      tr.dataset.id  = p.id;
+      tr.dataset.tag = tag;  // 所属专题（供 filterTable 使用）
+      tr.innerHTML = `
+        <td class="td-id">${p.id}</td>
+        <td><a class="prob-link" href="${LC_BASE}${p.slug}/" target="_blank" rel="noopener noreferrer">${p.title}</a>${masteredSet.has(p.id) ? '<span class="mastered-icon" title="已掌握">💡</span>' : ''}</td>
+        <td><span class="badge badge-${d.cls}">${d.text}</span></td>
+        <td class="td-status">${isDone ? renderDoneCell(p.id, cnt) : `<button class="btn-status pending" data-id="${p.id}">待刷</button>`}</td>
+        <td class="td-rate" data-pid="${p.id}" style="display:none"><span style="color:#6e7681">—</span></td>`;
+      frag.appendChild(tr);
+    });
+  });
+
+  tbody.appendChild(frag);
+}
+
+// ============================================================
+// R1：搜索过滤（专题分组视图）
+// ============================================================
+
+/**
+ * 根据搜索词过滤表格行（R1 纵向分组版）
+ *
+ * 无搜索词：恢复分组视图，按 foldState 显示/隐藏各组
+ * 有搜索词：隐藏所有专题标题行，只显示匹配的题目行（跨组去重）
+ *           - 纯数字：按题号前缀匹配
+ *           - 文字：按题目名模糊匹配
+ *           - 同一题出现在多个分组时，只显示第一个，其余隐藏
+ */
+function filterTable(query) {
+  const q          = query.trim();
+  const inSearch   = q.length > 0;
+  const headerRows = document.querySelectorAll('#tbody tr.topic-header-row');
+  const dataRows   = document.querySelectorAll('#tbody tr[data-id]');
+
+  if (!inSearch) {
+    // ── 无搜索词：还原分组视图 ────────────────────────────
+    headerRows.forEach(hr => { hr.style.display = ''; });
+    dataRows.forEach(tr => {
+      tr.style.display = foldState[tr.dataset.tag] ? 'none' : '';
+    });
+    // 移除旧的无结果行
+    const emptyRow = document.getElementById('noResultsRow');
+    if (emptyRow) emptyRow.style.display = 'none';
+    document.getElementById('searchWrap').classList.remove('has-query');
+    return;
+  }
+
+  // ── 有搜索词：隐藏专题标题行，按关键词显示题目行 ────────
+  const isNumeric = /^\d+$/.test(q);
+  headerRows.forEach(hr => { hr.style.display = 'none'; });
+
+  const shownIds = new Set();   // 已展示的 problem_id（跨组去重）
+  let matchCount = 0;
+
+  dataRows.forEach(tr => {
+    const pid = Number(tr.dataset.id);
+    const p   = PROBLEMS_MAP.get(pid);
+    const hit = isNumeric ? String(p.id).startsWith(q) : p.title.includes(q);
+
+    if (hit && !shownIds.has(pid)) {
+      tr.style.display = '';
+      shownIds.add(pid);
+      matchCount++;
+    } else {
+      tr.style.display = 'none';
+    }
+  });
+
+  // 无匹配时显示提示行
+  let emptyRow = document.getElementById('noResultsRow');
+  if (matchCount === 0) {
+    if (!emptyRow) {
+      emptyRow = document.createElement('tr');
+      emptyRow.id        = 'noResultsRow';
+      emptyRow.className = 'no-results-row';
+      emptyRow.innerHTML = `<td colspan="5">没有找到与「${q}」相关的题目</td>`;
+      document.getElementById('tbody').appendChild(emptyRow);
+    } else {
+      emptyRow.querySelector('td').textContent = `没有找到与「${q}」相关的题目`;
+      emptyRow.style.display = '';
+    }
+  } else if (emptyRow) {
+    emptyRow.style.display = 'none';
+  }
+
+  document.getElementById('searchWrap').classList.add('has-query');
+}
+
+/**
+ * 更新指定专题（或全部专题）的标题栏统计数字 + 进度条
+ * 在 updateStats() 后调用，保证题目完成状态是最新的
+ * @param {string|null} tag  传入具体专题名则只刷新该专题，null 刷新全部
+ */
+function updateTopicStats(tag = null) {
+  const targets = tag ? [tag] : TAGS.slice(1);
+  targets.forEach(t => {
+    const probs     = PROBLEMS.filter(p => p.tags.includes(t));
+    const doneCount = probs.filter(p => doneSet.has(p.id)).length;
+    const pct       = probs.length ? Math.round(doneCount / probs.length * 100) : 0;
+
+    const barEl  = document.querySelector(`.topic-bar-inner[data-bar="${t}"]`);
+    const statEl = document.querySelector(`.topic-stat[data-stat="${t}"]`);
+    if (barEl)  barEl.style.width  = pct + '%';
+    if (statEl) statEl.textContent = `${probs.length} 题 / 已完成 ${doneCount}`;
+  });
+}
+
+// ============================================================
+// 事件处理
+// ============================================================
+
+// ============================================================
+// R2：刷题次数相关函数
+// ============================================================
+
+/** 生成「已刷 N 次 [+1]」按钮组的 HTML */
+function renderDoneCell(id, count) {
+  return `<span class="btn-done-wrap">` +
+    `<button class="btn-count" data-id="${id}" title="点击可重置为待刷">已刷 ${count} 次</button>` +
+    `<button class="btn-plus"  data-id="${id}" title="再刷一次">+1</button>` +
+    `</span>`;
+}
+
+/**
+ * 「待刷」→「已刷 1 次」：首次完成
+ * 仅在点击 .btn-status.pending 时调用
+ */
+function toggleStatus(id) {
+  doneSet.add(id);
+  attemptMap.set(id, { count: 1, lastAt: new Date().toISOString() });
+  saveState(attemptMap);
+
+  // DOM：替换 pending 按钮 → done 按钮组（一道题可能出现在多个专题分组）
+  document.querySelectorAll(`tr[data-id="${id}"]`).forEach(tr => {
+    tr.querySelector('.td-status').innerHTML = renderDoneCell(id, 1);
+    tr.classList.add('is-done');
+  });
+  updateStats();
+
+  syncToCloud(id, true);
+  updateStreak();    // V4 R1：触发打卡
+}
+
+/**
+ * [+1]：已刷题目再刷一次，次数 +1
+ */
+function incrementAttempt(id) {
+  const entry    = attemptMap.get(id) || { count: 1, lastAt: null };
+  const newCount = entry.count + 1;
+  const newLastAt = new Date().toISOString();
+
+  attemptMap.set(id, { count: newCount, lastAt: newLastAt });
+  saveState(attemptMap);
+
+  // DOM：更新按钮文本 + R8 动画
+  let _firstBtn = null;
+  document.querySelectorAll(`.btn-count[data-id="${id}"]`).forEach(btn => {
+    btn.textContent = `已刷 ${newCount} 次`;
+    if (!_firstBtn) _firstBtn = btn;
+    btn.classList.remove('count-jump'); void btn.offsetWidth;
+    btn.classList.add('count-jump');
+    btn.addEventListener('animationend', () => btn.classList.remove('count-jump'), { once: true });
+  });
+  spawnParticles(_firstBtn); // R8 粒子效果
+
+  syncIncrement(id, newCount, newLastAt);
+  updateStreak().then(() => {   // V4 R1+R8
+    const _sb = document.getElementById('streakBadge');
+    if (_sb && _sb.style.display !== 'none') {
+      _sb.classList.remove('streak-flash'); void _sb.offsetWidth;
+      _sb.classList.add('streak-flash');
+      _sb.addEventListener('animationend', () => _sb.classList.remove('streak-flash'), { once: true });
+    }
+  });
+}
+
+/**
+ * 点击次数文字 → 确认后重置为「待刷」
+ */
+function confirmReset(id) {
+  const entry = attemptMap.get(id);
+  const count = entry?.count || 1;
+  const title = PROBLEMS_MAP.get(id)?.title || '';
+  if (!confirm(`确认重置「${title}」的刷题记录？\n当前已刷 ${count} 次，重置后归零。`)) return;
+
+  doneSet.delete(id);
+  attemptMap.delete(id);
+  saveState(attemptMap);
+
+  // DOM：替换 done 按钮组 → pending 按钮（跨专题分组同步）
+  document.querySelectorAll(`tr[data-id="${id}"]`).forEach(tr => {
+    tr.querySelector('.td-status').innerHTML =
+      `<button class="btn-status pending" data-id="${id}">待刷</button>`;
+    tr.classList.remove('is-done');
+  });
+  updateStats();
+
+  syncToCloud(id, false); // DELETE from cloud
+}
+
+/**
+ * 将「+1」操作同步到云端（以本地 count 为真相源，UPSERT 覆写）
+ */
+async function syncIncrement(problemId, count, lastAt) {
+  if (!currentUser || !sbClient) return;
+  try {
+    const { error } = await sbClient.from('completions').upsert({
+      user_id:           currentUser.id,
+      problem_id:        problemId,
+      attempt_count:     count,
+      last_attempted_at: lastAt,
+    }, { onConflict: 'user_id,problem_id' });
+    if (error) throw error;
+  } catch (err) {
+    console.warn('[R2] syncIncrement:', err);
+    showToast('云端同步失败，数据已保存到本地', 'error');
+  }
+}
+
+// ============================================================
+// R4：遗忘曲线复习计划
+// ============================================================
+
+/**
+ * 艾宾浩斯简化间隔表（天）
+ * 索引 = attempt_count - 1（超出上限取最后一个值）
+ * 例：第 1 次刷完 → 1 天后复习；第 3 次 → 4 天后；第 7+ 次 → 60 天后
+ */
+const REVIEW_INTERVALS = [1, 2, 4, 7, 15, 30, 60];
+
+/**
+ * 根据一条 attemptMap 记录计算复习信息
+ * @param {{count:number, lastAt:string|null}} entry
+ * @returns {{count, lastAt:Date, reviewDate:Date, intervalDays:number}|null}
+ */
+function getReviewInfo(entry) {
+  if (!entry.lastAt) return null;
+  const idx          = Math.min(entry.count - 1, REVIEW_INTERVALS.length - 1);
+  const intervalDays = REVIEW_INTERVALS[idx];
+  const lastAt       = new Date(entry.lastAt);
+  const reviewDate   = new Date(lastAt);
+  reviewDate.setDate(reviewDate.getDate() + intervalDays);
+  return { count: entry.count, lastAt, reviewDate, intervalDays };
+}
+
+/** 打开复习计划模态框并渲染内容 */
+function showReview() {
+  openModal('modalReview');
+  buildReviewContent();
+}
+
+/**
+ * 根据 attemptMap 计算三类题目并渲染到 #reviewBody
+ * 纯前端计算，不需要额外网络请求
+ */
+function buildReviewContent() {
+  const body = document.getElementById('reviewBody');
+
+  // ── 边界状态 ───────────────────────────────────────────────
+  if (!currentUser) {
+    body.innerHTML = '<div class="rv-empty">请先登录后使用复习计划功能 🔐</div>';
+    return;
+  }
+  if (attemptMap.size === 0) {
+    body.innerHTML = '<div class="rv-empty">先去刷几道题，我帮你规划复习 📖</div>';
+    return;
+  }
+
+  // ── 时间节点 ───────────────────────────────────────────────
+  const todayStart    = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setDate(todayStart.getDate() + 1);
+  const weekLater     = new Date(tomorrowStart);
+  weekLater.setDate(tomorrowStart.getDate() + 7);
+
+  // ── 分类 ───────────────────────────────────────────────────
+  const todayList = [], overdueList = [], upcomingList = [];
+
+  attemptMap.forEach((entry, pid) => {
+    if (masteredSet.has(pid)) return;   // R8：已掌握的题跳过复习计划
+    const info = getReviewInfo(entry);
+    if (!info) return;
+    const p = PROBLEMS_MAP.get(pid);
+    if (!p) return;
+    const rd = info.reviewDate;
+    if      (rd < todayStart)    overdueList.push({ p, info, pid });
+    else if (rd < tomorrowStart) todayList.push({ p, info, pid });
+    else if (rd < weekLater)     upcomingList.push({ p, info, pid });
+  });
+
+  // 逾期：最晚逾期排最前；即将到期：最近到期排最前
+  overdueList.sort((a, b)  => a.info.reviewDate - b.info.reviewDate);
+  upcomingList.sort((a, b) => a.info.reviewDate - b.info.reviewDate);
+
+  // ── 拼装 HTML ─────────────────────────────────────────────
+  let html = '';
+
+  if (todayList.length)   html += buildReviewSection('📌', '今日待复习',        todayList);
+  if (overdueList.length) html += buildReviewSection('⚠️', '逾期未复习',        overdueList);
+  if (!todayList.length && !overdueList.length) {
+    html += '<div class="rv-empty">✨ 暂无待复习题目，继续保持！</div>';
+  }
+  if (upcomingList.length) html += buildReviewSection('✅', '即将到期（7 天内）', upcomingList);
+
+  // 复习曲线图区域（始终显示）
+  html += `<div class="rv-chart-wrap">
+    <div class="rv-chart-title">📊 未来 30 天复习计划</div>
+    <div class="rv-chart-container"><canvas id="reviewChart"></canvas></div>
+  </div>`;
+
+  body.innerHTML = html;
+  renderReviewChart();
+}
+
+/**
+ * 生成一个复习分组的 HTML 字符串
+ * @param {string} icon   区块图标
+ * @param {string} title  区块标题
+ * @param {Array}  items  [{ p, info, pid }]
+ */
+function buildReviewSection(icon, title, items) {
+  const rows = items.map(({ p, info, pid }) => {
+    // 上次刷题距今天数
+    const daysAgo  = Math.round((Date.now() - info.lastAt) / 86400000);
+    const lastText = daysAgo === 0 ? '今天' : `${daysAgo} 天前`;
+
+    // 应复习日期（格式：M/D）
+    const rvDateStr = `${info.reviewDate.getMonth() + 1}/${info.reviewDate.getDate()}`;
+    // 上次刷题日期
+    const lastDateStr = `${info.lastAt.getFullYear()}-${info.lastAt.getMonth()+1}-${info.lastAt.getDate()}`;
+
+    // hover tooltip：算法解释
+    const tooltip = `上次刷于 ${lastDateStr}，attempt=${info.count}，间隔 ${info.intervalDays} 天，应复习日 ${rvDateStr}`;
+    const d = DIFF_MAP[p.difficulty];
+
+    return `<tr title="${tooltip}">
+      <td class="rv-id">${p.id}</td>
+      <td><a class="prob-link" href="${LC_BASE}${p.slug}/" target="_blank" rel="noopener noreferrer">${p.title}</a></td>
+      <td><span class="badge badge-${d.cls}">${d.text}</span></td>
+      <td class="rv-tag">${p.tags[0]}</td>
+      <td class="rv-last">上次：${lastText}</td>
+      <td style="text-align:right">
+        <div style="display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">
+          <button class="btn-rv-done"   data-pid="${pid}">✅ 完成复习</button>
+          <button class="btn-rv-skip"   data-pid="${pid}">⏭️ 跳过</button>
+          ${info.count >= 5
+              ? `<button class="btn-rv-master" data-pid="${pid}">💡 已掌握</button>`
+              : `<button class="btn-rv-master btn-rv-master-locked" disabled
+                  title="至少刷 5 次后才能标记已掌握（当前 ${info.count} 次）">💡 已掌握</button>`
+            }
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="rv-section">
+    <div class="rv-section-header">
+      <span style="font-size:15px">${icon}</span>
+      <span class="rv-section-title">${title}</span>
+      <span class="rv-count">${items.length} 题</span>
+    </div>
+    <table class="rv-table"><tbody>${rows}</tbody></table>
+  </div>`;
+}
+
+/**
+ * 渲染「未来 30 天复习计划」柱状图
+ * X 轴：未来 30 天日期；Y 轴：当日应复习题数
+ * 今日柱子用黄色高亮，未来用绿色
+ */
+function renderReviewChart() {
+  const canvas = document.getElementById('reviewChart');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  // 初始化 30 天的桶
+  const labels = [], buckets = new Array(30).fill(0);
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(todayStart);
+    d.setDate(d.getDate() + i);
+    labels.push(`${d.getMonth() + 1}/${d.getDate()}`);
+  }
+
+  // 把每道已刷题目的「应复习日」落入对应桶
+  attemptMap.forEach((entry, pid) => {
+    const info = getReviewInfo(entry);
+    if (!info) return;
+    const dayIdx = Math.round((info.reviewDate - todayStart) / 86400000);
+    if (dayIdx >= 0 && dayIdx < 30) buckets[dayIdx]++;
+  });
+
+  // 今日柱黄色，其余绿色
+  const bgColors     = buckets.map((_, i) => i === 0 ? '#2d2200' : '#12261e');
+  const borderColors = buckets.map((_, i) => i === 0 ? '#d29922' : '#3fb950');
+
+  if (reviewChartInst) reviewChartInst.destroy();
+  reviewChartInst = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: '待复习题数',
+        data: buckets,
+        backgroundColor: bgColors,
+        borderColor:     borderColors,
+        borderWidth: 1,
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: ctx => `${ctx[0].label}  待复习 ${ctx[0].parsed.y} 题`,
+            label: ()  => '',
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b949e', maxTicksLimit: 10 },
+          grid:  { color: '#21262d' },
+        },
+        y: {
+          ticks:       { color: '#8b949e', precision: 0 },
+          grid:        { color: '#21262d' },
+          beginAtZero: true,
+        },
+      }
+    }
+  });
+}
+
+/** 重置所有进度（本地 + 云端），同时清空搜索框和 Tab 选中态 */
+function resetAll() {
+  doneSet.clear();
+  attemptMap.clear();
+  saveState(attemptMap);
+  masteredSet.clear();           // R8：同时清除掌握标记
+  saveMastered(masteredSet);
+
+  // P2：异步删除云端完成记录（不阻塞 UI）
+  if (currentUser && sbClient) {
+    sbClient.from('completions').delete()
+      .eq('user_id', currentUser.id)
+      .then(({ error }) => {
+        if (error) console.warn('[P2] resetAll cloud error:', error);
+        else loadGlobalRates(); // 刷新全网完成率
+      });
+  }
+
+  // 清空搜索词，重建表格（全新行，foldState 保持不变）
+  document.getElementById('searchInput').value = '';
+  renderTable();
+  updateStats();
+}
+
+// ===== R7：随机抽题状态 =====
+const diceFilters = { diffs: new Set(), includeDone: false, tag: '' };
+
+/** 按当前筛选条件随机抽一道题，返回 problem 对象或 null */
+function pickRandom() {
+  const pool = PROBLEMS.filter(p => {
+    // 难度过滤（空 Set = 不限）
+    if (diceFilters.diffs.size > 0 && !diceFilters.diffs.has(p.difficulty)) return false;
+    // 专题过滤
+    if (diceFilters.tag && !p.tags.includes(diceFilters.tag)) return false;
+    // 已刷过的题是否包含
+    if (!diceFilters.includeDone) {
+      const cnt = attemptMap.get(p.id)?.count || 0;
+      if (cnt > 0) return false;
+    }
+    return true;
+  });
+  if (pool.length === 0) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** 抽一道题并填充结果模态框 */
+function showDiceResult() {
+  // 关闭筛选面板
+  document.getElementById('diceWrap').classList.remove('filter-open');
+
+  const prob = pickRandom();
+  if (!prob) {
+    showToast('没有符合条件的题目，请调整筛选条件', 'error');
+    return;
+  }
+
+  // 填充结果
+  document.getElementById('diceResultId').textContent = `题号 ${prob.id}`;
+  document.getElementById('diceResultTitle').textContent = prob.title;
+
+  // 难度 badge
+  const diffMap = {
+    'Easy':   { bg: '#12261e', color: '#3fb950', label: '简单' },
+    'Medium': { bg: '#2d2200', color: '#d29922', label: '中等' },
+    'Hard':   { bg: '#2d0000', color: '#f85149', label: '困难' },
+  };
+  const dc = diffMap[prob.difficulty] || diffMap['Easy'];
+  const metaEl = document.getElementById('diceResultMeta');
+  metaEl.innerHTML =
+    `<span style="background:${dc.bg};color:${dc.color};padding:2px 9px;border-radius:4px;font-size:12px;font-weight:600">${dc.label}</span>` +
+    prob.tags.map(t => `<span class="dice-result-tag">${t}</span>`).join('');
+
+  // 跳转按钮目标
+  document.getElementById('btnDiceLc').onclick = () => {
+    window.open(`https://leetcode.cn/problems/${prob.slug}/`, '_blank');
+  };
+
+  openModal('modalDice');
+}
+
+/** R8：跳过复习 — 把 lastAt 向后推 1 天（复习日相应推迟） */
+function skipReview(pid) {
+  const entry = attemptMap.get(pid);
+  if (!entry || !entry.lastAt) return;
+  const newLastAt = new Date(entry.lastAt);
+  newLastAt.setDate(newLastAt.getDate() + 1);
+  const newIso = newLastAt.toISOString();
+  attemptMap.set(pid, { ...entry, lastAt: newIso });
+  saveState(attemptMap);
+  // 同步云端
+  if (currentUser && sbClient) {
+    sbClient.from('completions').upsert({
+      user_id: currentUser.id, problem_id: pid,
+      attempt_count: entry.count, last_attempted_at: newIso,
+    }, { onConflict: 'user_id,problem_id' })
+    .then(({ error }) => { if (error) console.warn('[R8] skip sync error:', error); });
+  }
+  buildReviewContent();
+  showToast('已跳过，复习日推迟 1 天 ⏭️');
+}
+
+/** R8：标记为「已掌握」— 从复习计划中移除，主表格显示 💡 */
+function markMastered(pid) {
+  masteredSet.add(pid);
+  saveMastered(masteredSet);
+  // 同步云端：更新 mastered 字段
+  if (currentUser && sbClient) {
+    const entry = attemptMap.get(pid);
+    sbClient.from('completions').upsert({
+      user_id: currentUser.id, problem_id: pid,
+      attempt_count: entry?.count || 1,
+      last_attempted_at: entry?.lastAt || new Date().toISOString(),
+      mastered: true, mastered_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,problem_id' })
+    .then(({ error }) => { if (error) console.warn('[R8] mastered sync error:', error); });
+  }
+  renderTable();          // 主表格加 💡 图标
+  buildReviewContent();   // 从复习计划中移除
+  showToast('已标记为「已掌握」，不再出现在复习计划中 💡');
+}
+
+/** R8：取消「已掌握」— 恢复进入复习计划 */
+function unmarkMastered(pid) {
+  masteredSet.delete(pid);
+  saveMastered(masteredSet);
+  // 同步云端
+  if (currentUser && sbClient) {
+    const entry = attemptMap.get(pid);
+    sbClient.from('completions').upsert({
+      user_id: currentUser.id, problem_id: pid,
+      attempt_count: entry?.count || 1,
+      last_attempted_at: entry?.lastAt || new Date().toISOString(),
+      mastered: false, mastered_at: null,
+    }, { onConflict: 'user_id,problem_id' })
+    .then(({ error }) => { if (error) console.warn('[R8] unmaster sync error:', error); });
+  }
+  renderTable();
+  buildReviewContent();
+  showToast('已取消「已掌握」标记');
+}
+
+/** R8：打开掌握列表模态框 */
+function showMasteredList() {
+  const body = document.getElementById('masteredBody');
+  if (masteredSet.size === 0) {
+    body.innerHTML = '<div class="rv-empty" style="padding:20px 0">还没有标记为「已掌握」的题目 💡</div>';
+    openModal('modalMastered');
+    return;
+  }
+  const items = [...masteredSet].map(pid => {
+    const p = PROBLEMS_MAP.get(pid);
+    if (!p) return '';
+    const d = DIFF_MAP[p.difficulty];
+    return `<div class="mastered-list-item">
+      <div class="mastered-list-info">
+        <div class="mastered-list-title">
+          <a class="prob-link" href="${LC_BASE}${p.slug}/" target="_blank" rel="noopener noreferrer">${p.id}. ${p.title}</a>
+        </div>
+        <div class="mastered-list-meta">
+          <span style="color:${d.color}">${d.text}</span> · ${p.tags.join(' / ')}
+        </div>
+      </div>
+      <button class="btn-unmaster" data-pid="${pid}">撤销</button>
+    </div>`;
+  }).join('');
+  body.innerHTML = `<p style="font-size:12px;color:#6e7681;margin:0 0 14px">共 ${masteredSet.size} 道题已标记为「已掌握」，不会出现在复习计划中。</p>${items}`;
+  openModal('modalMastered');
+}
+
+/** V4 R1：从云端加载 streak + 近 365 天活跃数据 */
+async function loadStreakData() {
+  if (!currentUser || !sbClient) return;
+  try {
+    const yearAgo = getLocalDateStr(365);
+    const [{ data: sr }, { data: acts }] = await Promise.all([
+      sbClient.from('user_streaks')
+        .select('current_streak, longest_streak, last_active_date, total_active_days, freeze_count')
+        .eq('user_id', currentUser.id).single(),
+      sbClient.from('daily_activity')
+        .select('active_date, problems_count')
+        .eq('user_id', currentUser.id)
+        .gte('active_date', yearAgo),
+    ]);
+
+    if (sr) {
+      streakData.currentStreak   = sr.current_streak   || 0;
+      streakData.longestStreak   = sr.longest_streak   || 0;
+      streakData.lastActiveDate  = sr.last_active_date || null;
+      streakData.totalActiveDays = sr.total_active_days || 0;
+      streakData.freezeCount     = sr.freeze_count ?? 2;
+    }
+
+    activityMap = new Map();
+    (acts || []).forEach(r => activityMap.set(r.active_date, r.problems_count));
+
+    // R3: Auto-apply freeze card if exactly 1 day was missed
+    if (sr && streakData.currentStreak > 0 && streakData.freezeCount > 0) {
+      const _today    = getLocalDateStr();
+      const _yest     = getLocalDateStr(1);
+      const _twoDays  = getLocalDateStr(2);
+      // lastActiveDate === 2 days ago means yesterday was missed
+      if (streakData.lastActiveDate === _twoDays) {
+        const newFC = streakData.freezeCount - 1;
+        streakData.freezeCount    = newFC;
+        streakData.lastActiveDate = _yest; // treat yesterday as covered
+        sbClient.from('user_streaks').upsert({
+          user_id:          currentUser.id,
+          current_streak:   streakData.currentStreak,
+          longest_streak:   streakData.longestStreak,
+          last_active_date: _yest,
+          total_active_days: streakData.totalActiveDays,
+          freeze_count:     newFC,
+          updated_at:       new Date().toISOString(),
+        }, { onConflict: 'user_id' })
+          .then(({ error }) => { if (error) console.warn('[R3] freeze upsert:', error); });
+        setTimeout(() => showToast(
+          `🧊 你昨天使用了 1 张冻结卡，streak 保住了 🎉 剩余 ${newFC} 张`, '', 5000), 1200);
+      }
+    }
+
+    updateStreakBadge();
+  } catch (err) {
+    console.warn('[V4 R1] loadStreakData:', err);
+  }
+}
+
+/** V4 R1：更新 streak 徽章 UI */
+function updateStreakBadge() {
+  const badge = document.getElementById('streakBadge');
+  if (!badge) return;
+  const s = streakData.currentStreak || 0;
+  const longest = streakData.longestStreak || 0;
+
+  document.getElementById('streakCount').textContent = s;
+
+  // 颜色等级
+  badge.classList.remove('streak-orange', 'streak-red', 'streak-gold');
+  if (s > 100)     badge.classList.add('streak-gold');
+  else if (s > 30) badge.classList.add('streak-red');
+  else if (s > 7)  badge.classList.add('streak-orange');
+
+  // emoji
+  document.getElementById('streakFire').textContent = s > 100 ? '🌟' : '🔥';
+
+  // tooltip
+  const today = getLocalDateStr();
+  const alreadyToday = streakData.lastActiveDate === today;
+  let tip = `当前连续 ${s} 天 · 最长 ${longest} 天 · 累计 ${streakData.totalActiveDays} 天`;
+  if (alreadyToday)  tip += ' · 今日已打卡 ✓';
+  else if (s > 0)    tip += ' · 今天还没打卡，加油！';
+  badge.title = tip;
+
+  badge.style.display = '';
+
+  // R3: Update freeze badge
+  const _fb = document.getElementById('freezeBadge');
+  if (_fb) {
+    const fc = streakData.freezeCount ?? 0;
+    document.getElementById('freezeCount').textContent = fc;
+    _fb.title = `冻结卡 🧊 × ${fc} — 保护你的 streak 不断签`;
+    _fb.style.display = (streakData.currentStreak > 0) ? '' : 'none';
+  }
+}
+
+/** V4 R1：用户当天首次刷题时更新 streak（幂等） */
+async function updateStreak() {
+  if (!currentUser || !sbClient) return;
+  const today = getLocalDateStr();
+
+  // 当天计数 +1（无论是否已活跃）
+  const todayCount = (activityMap.get(today) || 0) + 1;
+  activityMap.set(today, todayCount);
+
+  // 今天已经活跃过 → 只更新活跃计数，不改 streak
+  if (streakData.lastActiveDate === today) {
+    sbClient.from('daily_activity').upsert(
+      { user_id: currentUser.id, active_date: today, problems_count: todayCount },
+      { onConflict: 'user_id,active_date' }
+    ).then(({ error }) => { if (error) console.warn('[R1] activity upsert:', error); });
+    return;
+  }
+
+  // 新的活跃日 → 计算 streak
+  const yesterday = getLocalDateStr(1);
+  const newStreak = streakData.lastActiveDate === yesterday
+    ? streakData.currentStreak + 1
+    : 1;
+  const newLongest = Math.max(newStreak, streakData.longestStreak || 0);
+
+  // R3: earn +1 freeze card at every 7-day milestone (cap 5)
+  if (newStreak > 0 && newStreak % 7 === 0) {
+    const earned = Math.min(5, streakData.freezeCount + 1);
+    if (earned > streakData.freezeCount) {
+      streakData.freezeCount = earned;
+      setTimeout(() => showToast(
+        `🎉 连续刷题 ${newStreak} 天！获得 1 张冻结卡 🧊 (剩余 ${earned} 张)`, '', 4000), 600);
+    }
+  }
+
+  streakData.currentStreak   = newStreak;
+  streakData.longestStreak   = newLongest;
+  streakData.lastActiveDate  = today;
+  streakData.totalActiveDays = (streakData.totalActiveDays || 0) + 1;
+
+  updateStreakBadge();
+
+  // 云端同步（fire-and-forget）
+  Promise.all([
+    sbClient.from('user_streaks').upsert({
+      user_id:           currentUser.id,
+      current_streak:    newStreak,
+      longest_streak:    newLongest,
+      last_active_date:  today,
+      total_active_days: streakData.totalActiveDays,
+      freeze_count:      streakData.freezeCount,
+    }, { onConflict: 'user_id' }),
+    sbClient.from('daily_activity').upsert(
+      { user_id: currentUser.id, active_date: today, problems_count: todayCount },
+      { onConflict: 'user_id,active_date' }
+    ),
+  ]).then(([{ error: e1 }, { error: e2 }]) => {
+    if (e1 || e2) console.warn('[R1] streak sync error:', e1 || e2);
+  });
+}
+
+/** V4 R8：点 +1 时的粒子动效（≤500ms） */
+function spawnParticles(el) {
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top  + rect.height / 2;
+  const emojis = ['🎉', '✨', '⭐', '💫', '🌟'];
+  for (let i = 0; i < 5; i++) {
+    const p = document.createElement('span');
+    p.className = 'particle';
+    p.textContent = emojis[i % emojis.length];
+    const angle = (i / 5) * 2 * Math.PI - Math.PI / 2;
+    const dist  = 38 + Math.random() * 24;
+    p.style.left = cx + 'px';
+    p.style.top  = cy + 'px';
+    p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    p.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 520);
+  }
+}
+
+/** V4 R2：渲染 17 专题完成率雷达图 */
+function renderRadarChart() {
+  const canvas = document.getElementById('radarChart');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const tags = Object.keys(TAG_ORDER);
+  const data = tags.map(tag => {
+    const ids  = TAG_ORDER[tag];
+    const done = ids.filter(id => (attemptMap.get(id)?.count || 0) > 0).length;
+    return ids.length > 0 ? Math.round((done / ids.length) * 100) : 0;
+  });
+
+  const prev = Chart.getChart(canvas);
+  if (prev) prev.destroy();
+
+  new Chart(canvas, {
+    type: 'radar',
+    data: {
+      labels: tags,
+      datasets: [{
+        label: '完成率 (%)',
+        data,
+        backgroundColor: 'rgba(56, 139, 253, 0.12)',
+        borderColor: '#388bfd',
+        pointBackgroundColor: '#388bfd',
+        pointBorderColor: '#0d1117',
+        pointHoverBackgroundColor: '#58a6ff',
+        pointRadius: 3,
+        borderWidth: 1.5,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      scales: {
+        r: {
+          min: 0, max: 100,
+          ticks: { stepSize: 25, color: '#8b949e', font: { size: 9 }, backdropColor: 'transparent' },
+          grid:        { color: '#21262d' },
+          angleLines:  { color: '#30363d' },
+          pointLabels: { color: '#c9d1d9', font: { size: 10 } },
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const tag  = tags[ctx.dataIndex];
+              const ids  = TAG_ORDER[tag];
+              const done = ids.filter(id => (attemptMap.get(id)?.count || 0) > 0).length;
+              return `${tag}: ${done}/${ids.length} 题 (${ctx.raw}%)`;
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+/** V4 R2：弱项识别 — 完成率最低的 3 个专题 */
+function renderWeakAreas() {
+  const container = document.getElementById('weakAreasBody');
+  if (!container) return;
+
+  const tags = Object.keys(TAG_ORDER);
+  const tagStats = tags.map(tag => {
+    const ids  = TAG_ORDER[tag];
+    const done = ids.filter(id => (attemptMap.get(id)?.count || 0) > 0).length;
+    return { tag, done, total: ids.length, rate: done / ids.length };
+  });
+
+  const weak = [...tagStats].sort((a, b) => a.rate - b.rate).slice(0, 3);
+
+  container.innerHTML = weak.map(w => `
+    <div class="weak-card">
+      <div class="weak-card-top">
+        <span class="weak-card-tag">${w.tag}</span>
+        <span class="weak-card-stat">完成 ${w.done}/${w.total}</span>
+      </div>
+      <div class="weak-card-bar">
+        <div class="weak-card-fill" style="width:${Math.round(w.rate * 100)}%"></div>
+      </div>
+      <button class="weak-card-btn" data-tag="${w.tag}">跳到该专题 →</button>
+    </div>
+  `).join('');
+
+  container.querySelectorAll('.weak-card-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tag = btn.dataset.tag;
+      closeModal('modalStats');
+      const tabEl = [...document.querySelectorAll('.tab-btn')].find(b => b.dataset.tag === tag);
+      if (tabEl) {
+        tabEl.click();
+        setTimeout(() => tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
+      }
+    });
+  });
+}
+
+/** V4 R1：渲染近 365 天 GitHub 热力图 */
+function renderHeatmap() {
+  const grid   = document.getElementById('heatmapGrid');
+  const months = document.getElementById('heatmapMonths');
+  if (!grid) return;
+
+  const COLORS = ['#1c2128', '#0e4429', '#006d32', '#26a641', '#39d353'];
+  const getLevel = n => n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 3 : 4;
+  const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  const today = new Date();
+
+  // 从 364 天前的上一个周日开始
+  const start = new Date(today);
+  start.setDate(start.getDate() - 364);
+  start.setDate(start.getDate() - start.getDay()); // 回到周日
+
+  // 生成周列 + 月份标签
+  let gridHtml   = '';
+  let monthsHtml = '';
+  let d = new Date(start);
+  let lastMonth  = -1;
+
+  while (d <= today) {
+    // 月份标签（每列是一周，标注月份变化）
+    if (d.getMonth() !== lastMonth) {
+      monthsHtml += `<span class="heatmap-month-label">${MONTH_NAMES[d.getMonth()]}</span>`;
+      lastMonth = d.getMonth();
+    } else {
+      // 不需要标签但占位（使月份标签与列对齐）
+    }
+
+    gridHtml += '<div class="heatmap-week">';
+    for (let i = 0; i < 7; i++) {
+      if (d > today) {
+        gridHtml += '<div class="heatmap-day" style="background:transparent"></div>';
+      } else {
+        const str   = dateToStr(d);
+        const count = activityMap.get(str) || 0;
+        const color = COLORS[getLevel(count)];
+        const tip   = count > 0 ? `${str} · 刷了 ${count} 题` : str;
+        gridHtml += `<div class="heatmap-day" style="background:${color}" title="${tip}"></div>`;
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    gridHtml += '</div>';
+  }
+
+  grid.innerHTML   = gridHtml;
+  if (months) months.innerHTML = monthsHtml;
+}
+
+/** 打开使用说明模态框（重置到第一章） */
+function showGuide() {
+  openModal('modalGuide');
+}
+
+/** 打开重置确认模态框（清空输入、重置按钮状态） */
+function openResetModal() {
+  document.getElementById('resetConfirmInput').value = '';
+  document.getElementById('btnDoReset').disabled = true;
+  document.getElementById('resetConfirmMsg').className = 'auth-msg';
+  openModal('modalResetConfirm');
+}
+
+/** 修改密码：先验证当前密码，再 updateUser */
+async function doChangePwd() {
+  const currentPwd = document.getElementById('cpCurrentPwd').value.trim();
+  const newPwd     = document.getElementById('cpNewPwd').value.trim();
+  const newPwd2    = document.getElementById('cpNewPwd2').value.trim();
+  const msgEl      = document.getElementById('changePwdMsg');
+  const setMsg     = (text, type) => { msgEl.textContent = text; msgEl.className = `auth-msg ${type}`; };
+
+  if (!currentPwd || !newPwd || !newPwd2) { setMsg('请填写所有字段', 'error'); return; }
+  if (newPwd !== newPwd2)                 { setMsg('两次新密码不一致', 'error'); return; }
+  if (newPwd.length < 6)                  { setMsg('新密码至少 6 位', 'error'); return; }
+
+  const btn = document.getElementById('btnDoChangePwd');
+  btn.disabled = true; btn.textContent = '验证中…';
+
+  // 先用当前密码重新登录，验证身份
+  const { error: verifyErr } = await sbClient.auth.signInWithPassword({
+    email: currentUser.email, password: currentPwd
+  });
+  if (verifyErr) {
+    btn.disabled = false; btn.textContent = '保存新密码';
+    setMsg('当前密码错误', 'error'); return;
+  }
+
+  const { error } = await sbClient.auth.updateUser({ password: newPwd });
+  btn.disabled = false; btn.textContent = '保存新密码';
+  if (error) { setMsg(error.message, 'error'); return; }
+  setMsg('密码已更新！', 'success');
+  setTimeout(() => closeModal('modalChangePwd'), 1500);
+}
+
+/** 修改邮箱：先验证当前密码，再 updateUser */
+async function doChangeEmail() {
+  const currentPwd = document.getElementById('ceCurrentPwd').value.trim();
+  const newEmail   = document.getElementById('ceNewEmail').value.trim();
+  const msgEl      = document.getElementById('changeEmailMsg');
+  const setMsg     = (text, type) => { msgEl.textContent = text; msgEl.className = `auth-msg ${type}`; };
+
+  if (!currentPwd || !newEmail) { setMsg('请填写所有字段', 'error'); return; }
+  if (!/\S+@\S+\.\S+/.test(newEmail)) { setMsg('邮箱格式不正确', 'error'); return; }
+
+  const btn = document.getElementById('btnDoChangeEmail');
+  btn.disabled = true; btn.textContent = '验证中…';
+
+  // 验证当前密码
+  const { error: verifyErr } = await sbClient.auth.signInWithPassword({
+    email: currentUser.email, password: currentPwd
+  });
+  if (verifyErr) {
+    btn.disabled = false; btn.textContent = '发送确认邮件';
+    setMsg('当前密码错误', 'error'); return;
+  }
+
+  const { error } = await sbClient.auth.updateUser({ email: newEmail });
+  btn.disabled = false; btn.textContent = '发送确认邮件';
+  if (error) { setMsg(error.message, 'error'); return; }
+  setMsg('确认邮件已发送，请检查新邮箱', 'success');
+  setTimeout(() => closeModal('modalChangeEmail'), 2000);
+}
+
+// 事件委托：表格点击（R2 三态路由）
+document.getElementById('tbody').addEventListener('click', e => {
+  // 「待刷」→ 首次完成
+  const pendingBtn = e.target.closest('.btn-status.pending');
+  if (pendingBtn) { toggleStatus(Number(pendingBtn.dataset.id)); return; }
+
+  // 「+1」→ 次数递增
+  const plusBtn = e.target.closest('.btn-plus');
+  if (plusBtn) { incrementAttempt(Number(plusBtn.dataset.id)); return; }
+
+  // 「已刷 N 次」→ 确认重置
+  const countBtn = e.target.closest('.btn-count');
+  if (countBtn) { confirmReset(Number(countBtn.dataset.id)); return; }
+});
+
+// 单机模式重置按钮（多人模式下此按钮隐藏，入口在用户下拉菜单）
+document.getElementById('resetBtn').addEventListener('click', openResetModal);
+
+// 搜索框：输入即过滤（100 条数据无需 debounce）
+document.getElementById('searchInput').addEventListener('input', e => {
+  filterTable(e.target.value);
+});
+
+// 清空按钮：清空输入并还原显示（保留 Tab 过滤）
+document.getElementById('searchClear').addEventListener('click', () => {
+  document.getElementById('searchInput').value = '';
+  filterTable('');
+  document.getElementById('searchInput').focus();
+});
+
+// R1：专题标题行折叠/展开（事件委托挂在 tbody 上）
+document.getElementById('tbody').addEventListener('click', e => {
+  const toggleBtn = e.target.closest('.topic-toggle-btn');
+  if (!toggleBtn) return;
+  const tag    = toggleBtn.dataset.tag;
+  foldState[tag] = !foldState[tag];
+  const folded = foldState[tag];
+
+  // 切换该专题下所有题目行的显示状态
+  document.querySelectorAll(`#tbody tr[data-tag="${tag}"][data-id]`).forEach(tr => {
+    tr.style.display = folded ? 'none' : '';
+  });
+  // 更新折叠按钮图标 + title
+  toggleBtn.textContent = folded ? '▸' : '▾';
+  toggleBtn.title       = folded ? '展开' : '折叠';
+}, true);  // useCapture 确保在行点击委托之前先捕获
+
+// ============================================================
+// P2：事件监听
+// ============================================================
+
+// 配置横幅：展开/收起说明
+document.getElementById('configBannerToggle').addEventListener('click', () => {
+  const detail  = document.getElementById('configBannerDetail');
+  const toggle  = document.getElementById('configBannerToggle');
+  const open    = detail.classList.toggle('open');
+  toggle.textContent = open ? '收起 ▴' : '展开配置方法 ▾';
+});
+
+// 模态框通用关闭（点击 ✕ 按钮 或 点击遮罩层）
+document.querySelectorAll('.modal-close').forEach(btn => {
+  btn.addEventListener('click', () => closeModal(btn.dataset.modal));
+});
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+// ESC 键关闭所有模态框
+document.addEventListener('keydown', e => {
+  // Esc：关闭所有弹窗（始终生效）
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.open').forEach(o => closeModal(o.id));
+    document.getElementById('navbarActions')?.classList.remove('mob-open');
+    return;
+  }
+  // 输入框内不触发快捷键
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  // 有弹窗打开时（快捷键帮助除外）不触发
+  const anyOpen = [...document.querySelectorAll('.modal-overlay.open')]
+    .some(o => o.id !== 'modalShortcuts');
+  if (anyOpen) return;
+
+  switch (e.key) {
+    case '/':
+      e.preventDefault();
+      document.getElementById('searchInput')?.focus();
+      break;
+    case 'r': case 'R':
+      e.preventDefault();
+      showReview();
+      break;
+    case 's': case 'S':
+      e.preventDefault();
+      if (currentUser) showStats();
+      break;
+    case '?':
+      e.preventDefault();
+      openModal('modalShortcuts');
+      break;
+  }
+});
+
+// 登录 / 注册 按钮
+document.getElementById('btnLogin').addEventListener('click', () => openModal('modalAuth'));
+
+// Auth Tab 切换
+document.querySelectorAll('.auth-tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.auth-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.auth-pane').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('pane' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  });
+});
+
+// 登录提交
+document.getElementById('btnDoLogin').addEventListener('click', doLogin);
+document.getElementById('loginPwd').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doLogin();
+});
+
+// 注册提交
+document.getElementById('btnDoRegister').addEventListener('click', doRegister);
+document.getElementById('regPwd2').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doRegister();
+});
+
+// ===== R4+R3：用户下拉菜单事件 =====
+// 点击 chip 切换菜单开/关
+document.getElementById('userChip').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.toggle('open');
+});
+// 点击菜单外部时关闭（capture 阶段保证最先触发）
+document.addEventListener('click', e => {
+  const wrap = document.getElementById('userMenuWrap');
+  if (wrap && !wrap.contains(e.target)) wrap.classList.remove('open');
+}, true);
+// 掌握列表
+document.getElementById('ddMasteredList').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.remove('open');
+  showMasteredList();
+});
+// 退出登录
+document.getElementById('ddLogout').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.remove('open');
+  doLogout();
+});
+// 修改密码
+document.getElementById('ddChangePwd').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.remove('open');
+  ['cpCurrentPwd', 'cpNewPwd', 'cpNewPwd2'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('changePwdMsg').className = 'auth-msg';
+  openModal('modalChangePwd');
+});
+// 修改邮箱
+document.getElementById('ddChangeEmail').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.remove('open');
+  ['ceCurrentPwd', 'ceNewEmail'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('changeEmailMsg').className = 'auth-msg';
+  openModal('modalChangeEmail');
+});
+// 下拉菜单中的重置
+document.getElementById('ddReset').addEventListener('click', () => {
+  document.getElementById('userMenuWrap').classList.remove('open');
+  openResetModal();
+});
+// 重置确认输入框：只有输入「确认重置」才激活提交按钮
+document.getElementById('resetConfirmInput').addEventListener('input', e => {
+  document.getElementById('btnDoReset').disabled = e.target.value !== '确认重置';
+});
+// 重置确认提交
+document.getElementById('btnDoReset').addEventListener('click', () => {
+  if (document.getElementById('resetConfirmInput').value !== '确认重置') return;
+  closeModal('modalResetConfirm');
+  resetAll();
+});
+// 修改密码提交
+document.getElementById('btnDoChangePwd').addEventListener('click', doChangePwd);
+document.getElementById('cpNewPwd2').addEventListener('keydown', e => { if (e.key === 'Enter') doChangePwd(); });
+// 修改邮箱提交
+document.getElementById('btnDoChangeEmail').addEventListener('click', doChangeEmail);
+document.getElementById('ceNewEmail').addEventListener('keydown', e => { if (e.key === 'Enter') doChangeEmail(); });
+
+// 排行榜按钮
+document.getElementById('btnLeaderboard').addEventListener('click', showLeaderboard);
+
+// 数据统计按钮
+document.getElementById('btnStats').addEventListener('click', showStats);
+
+// ===== R7：随机抽题事件 =====
+// 主按钮：直接抽
+document.getElementById('btnDice').addEventListener('click', () => {
+  document.getElementById('diceWrap').classList.remove('filter-open');
+  showDiceResult();
+});
+// 箭头：展开/收起筛选面板
+document.getElementById('btnDiceArrow').addEventListener('click', e => {
+  e.stopPropagation();
+  document.getElementById('diceWrap').classList.toggle('filter-open');
+});
+// 筛选面板内「开始抽题」按钮
+document.getElementById('btnDiceGo').addEventListener('click', showDiceResult);
+// 「换一道」
+document.getElementById('btnDiceAgain').addEventListener('click', showDiceResult);
+// 点击面板外部时关闭（使用已有的 capture 监听器逻辑 —— 单独注册）
+document.addEventListener('click', e => {
+  const wrap = document.getElementById('diceWrap');
+  if (wrap && !wrap.contains(e.target)) wrap.classList.remove('filter-open');
+}, true);
+// 难度复选框
+document.getElementById('diceEasy').addEventListener('change', e => {
+  e.target.checked ? diceFilters.diffs.add('Easy') : diceFilters.diffs.delete('Easy');
+});
+document.getElementById('diceMedium').addEventListener('change', e => {
+  e.target.checked ? diceFilters.diffs.add('Medium') : diceFilters.diffs.delete('Medium');
+});
+document.getElementById('diceHard').addEventListener('change', e => {
+  e.target.checked ? diceFilters.diffs.add('Hard') : diceFilters.diffs.delete('Hard');
+});
+// 包含已刷
+document.getElementById('diceIncludeDone').addEventListener('change', e => {
+  diceFilters.includeDone = e.target.checked;
+});
+// 专题选择
+document.getElementById('diceTagSelect').addEventListener('change', e => {
+  diceFilters.tag = e.target.value;
+});
+
+// 使用说明按钮（R2）
+document.getElementById('btnGuide').addEventListener('click', showGuide);
+
+// 使用说明侧边栏导航（事件委托）
+document.querySelector('.guide-sidebar').addEventListener('click', e => {
+  const btn = e.target.closest('.guide-nav-item');
+  if (!btn) return;
+  const sectionId = btn.dataset.section;
+  // 切换 nav 激活态
+  document.querySelectorAll('.guide-nav-item').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  // 切换内容区
+  document.querySelectorAll('.guide-section').forEach(s => s.classList.remove('active'));
+  document.getElementById(sectionId).classList.add('active');
+  // 内容区滚动到顶
+  document.querySelector('.guide-content').scrollTop = 0;
+});
+
+// 复习计划按钮（R4）
+document.getElementById('btnReview').addEventListener('click', showReview);
+
+// 复习模态框：三个按钮事件委托（R8）
+document.getElementById('reviewBody').addEventListener('click', e => {
+  const done   = e.target.closest('.btn-rv-done');
+  const skip   = e.target.closest('.btn-rv-skip');
+  const master = e.target.closest('.btn-rv-master');
+  if (done)   { const pid = Number(done.dataset.pid);   incrementAttempt(pid); buildReviewContent(); return; }
+  if (skip)   { const pid = Number(skip.dataset.pid);   skipReview(pid);   return; }
+  if (master) { const pid = Number(master.dataset.pid); markMastered(pid); return; }
+});
+
+// 掌握列表：「撤销」事件委托
+document.getElementById('masteredBody').addEventListener('click', e => {
+  const btn = e.target.closest('.btn-unmaster');
+  if (!btn) return;
+  unmarkMastered(Number(btn.dataset.pid));
+  showMasteredList();   // 刷新列表
+});
+
+// ============================================================
+// 初始化
+// ============================================================
+renderTable();   // R1：按专题分组渲染题目
+initChart();
+updateStats();   // 含 updateTopicStats()
+initSupabase();  // P2：初始化 Supabase（配置后启用多人功能）
+
+
+// V4 R4: 汉堡菜单
+document.getElementById('hamburgerBtn')?.addEventListener('click', e => {
+  e.stopPropagation();
+  document.getElementById('navbarActions')?.classList.toggle('mob-open');
+});
+document.addEventListener('click', e => {
+  const inner = document.getElementById('navActionsInner');
+  if (inner && !inner.contains(e.target) && e.target.id !== 'hamburgerBtn')
+    document.getElementById('navbarActions')?.classList.remove('mob-open');
+});
+
+// V4 R6: 导出 / 导入
+document.getElementById('ddExport')?.addEventListener('click', () => {
+  document.getElementById('userMenuWrap')?.classList.remove('open');
+  exportData();
+});
+document.getElementById('ddImport')?.addEventListener('click', () => {
+  document.getElementById('userMenuWrap')?.classList.remove('open');
+  importData();
+});
+
+</script>
+<!-- ===== V4 R5: 快捷键帮助 ===== -->
+<div class="modal-overlay" id="modalShortcuts">
+  <div class="modal modal-sm" style="max-width:340px">
+    <div class="modal-header">
+      <span class="modal-title">⌨️ 键盘快捷键</span>
+      <button class="modal-close" data-modal="modalShortcuts">×</button>
+    </div>
+    <div class="modal-body">
+      <table class="shortcut-table">
+        <tr><td class="shortcut-key"><kbd>/</kbd></td><td>聚焦搜索框</td></tr>
+        <tr><td class="shortcut-key"><kbd>R</kbd></td><td>打开复习计划</td></tr>
+        <tr><td class="shortcut-key"><kbd>S</kbd></td><td>打开数据统计</td></tr>
+        <tr><td class="shortcut-key"><kbd>?</kbd></td><td>显示此帮助</td></tr>
+        <tr><td class="shortcut-key"><kbd>Esc</kbd></td><td>关闭所有弹窗</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+</body>
+</html>
